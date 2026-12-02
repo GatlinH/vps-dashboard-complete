@@ -18,20 +18,34 @@ async _rehydrateGltfTextures(gltf) {
 
     const texDef = json.textures?.[textureIndex];
     if (!texDef) return null;
-    const sourceIndex = texDef.source;
-    const imageDef = json.images?.[sourceIndex];
-    if (!imageDef || imageDef.bufferView == null) return null;
+    const webpSource = texDef.extensions?.EXT_texture_webp?.source;
+    const sourceIndices = [];
+    if (Number.isInteger(webpSource) && webpSource >= 0) {
+      sourceIndices.push(webpSource);
+    }
+    if (texDef.source != null && texDef.source !== webpSource) {
+      sourceIndices.push(texDef.source);
+    }
 
-    const bufferView = await parser.getDependency('bufferView', imageDef.bufferView);
+    let sourceIndex;
+    let imageDef;
     // Offline GLB already contrast-boosted; avoid double-processing that can posterize.
     let imageBitmap;
-    try {
-      const blob = new Blob([bufferView], { type: imageDef.mimeType || 'image/png' });
-      imageBitmap = await createImageBitmap(blob);
-    } catch (err) {
-      console.warn('[StarshipShowcase] createImageBitmap failed', textureIndex, err);
-      return null;
+    for (const candidateIndex of sourceIndices) {
+      sourceIndex = candidateIndex;
+      imageDef = json.images?.[sourceIndex];
+      if (!imageDef || imageDef.bufferView == null) continue;
+
+      const bufferView = await parser.getDependency('bufferView', imageDef.bufferView);
+      try {
+        const blob = new Blob([bufferView], { type: imageDef.mimeType || 'image/png' });
+        imageBitmap = await createImageBitmap(blob);
+        break;
+      } catch (err) {
+        console.warn('[StarshipShowcase] createImageBitmap failed', textureIndex, err);
+      }
     }
+    if (!imageBitmap) return null;
 
     const texture = new THREE.Texture(imageBitmap);
     texture.flipY = false;
