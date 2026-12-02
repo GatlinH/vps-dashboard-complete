@@ -181,6 +181,9 @@ export function applyShipMaterials(showcase) {
       const { isGreenNav, isRedNav } = isNavigationLightMaterial(materialName);
       const isWindow = /window|pilot_light|force_field|sensor_ball/.test(materialName);
       const isEngine = /(bussard_dome|bussard|impulse_engines|thruster|plasma)/.test(materialName) && !isWarpCoil;
+      const bussardSide = /^bussard_(left|right)$/.exec(obj.parent?.name || '')?.[1];
+      const isBussardHousing = !!bussardSide && obj.name === `bussard_${bussardSide}_armored_hull_0` && mat.name === 'armored_hull';
+      const isBussardDome = !!bussardSide && obj.name === `bussard_${bussardSide}_Bussard_Dome_Mk_2_0` && mat.name === 'Bussard_Dome_Mk_2';
 
       if (isRegistry) {
         if (!hasMap && mat.color) mat.color.set(0x101820);
@@ -204,10 +207,16 @@ export function applyShipMaterials(showcase) {
         if ('roughness' in mat) mat.roughness = 0.20;
         mat.envMapIntensity = 0.65;
         mat.toneMapped = false;
+      } else if (isBussardHousing) {
+        if (mat.color) mat.color.set(0x000000);
+        if ('emissive' in mat) mat.emissive.set(0x000000);
+        if ('emissiveIntensity' in mat) mat.emissiveIntensity = 0;
+        if ('metalness' in mat) mat.metalness = 0;
+        if ('roughness' in mat) mat.roughness = 0.90;
+        mat.envMapIntensity = 0;
       } else if (isEngine) {
-        // Bussard collectors need an unmistakable warm contrast against blue warp strips.
-        if (mat.color) mat.color.set(0xff7628);
-        if ('emissive' in mat) mat.emissive.set(0xff4b12);
+        if (mat.color) mat.color.set(isBussardDome ? 0xff2639 : 0xff7628);
+        if ('emissive' in mat) mat.emissive.set(isBussardDome ? 0xff1426 : 0xff4b12);
         if ('emissiveIntensity' in mat) mat.emissiveIntensity = Math.max(Number(mat.emissiveIntensity || 0), 4.8);
         if ('metalness' in mat) mat.metalness = 0.18;
         if ('roughness' in mat) mat.roughness = 0.26;
