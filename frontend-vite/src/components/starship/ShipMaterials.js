@@ -181,7 +181,7 @@ export function applyShipMaterials(showcase) {
       const { isGreenNav, isRedNav } = isNavigationLightMaterial(materialName);
       const isWindow = /window|pilot_light|force_field|sensor_ball/.test(materialName);
       const isEngine = /(bussard_dome|bussard|impulse_engines|thruster|plasma)/.test(materialName) && !isWarpCoil;
-      const bussardSide = /^bussard_(left|right)$/.exec(obj.parent?.name || '')?.[1];
+      const bussardSide = String(obj.parent?.name || '').match(/^bussard_(left|right)$/)?.[1];
       const isBussardHousing = !!bussardSide && obj.name === `bussard_${bussardSide}_armored_hull_0` && mat.name === 'armored_hull';
       const isBussardDome = !!bussardSide && obj.name === `bussard_${bussardSide}_Bussard_Dome_Mk_2_0` && mat.name === 'Bussard_Dome_Mk_2';
 
