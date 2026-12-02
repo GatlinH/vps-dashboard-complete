@@ -109,5 +109,5 @@ const dustRenderer = readFileSync(new URL('../src/components/solar/DustTailRende
 assert.match(dustRenderer, /setDrawRange\(0, visibleCount\)/, 'the particle draw range owns the visible dust output');
 assert.match(table, /modelUrl: '\/globe\/xinjian1-opt\.glb\?v=20260909'/); assert.match(table, /fallbackModelUrl: '\/globe\/xinjian1\.glb\?v=20260728'/);
 assertLegacySunMoonRemoval({ files: readLegacySolarSources() });
-assert.doesNotMatch(css, /\.starship-gltf-stage\s*\{[^}]*inset:\s*0/);
+assert.match(css, /\.starship-gltf-stage\s*\{[^}]*inset:\s*0;[^}]*width:\s*100%;[^}]*height:\s*100%;/, 'desktop independent starship layer fills the Earth viewport');
 console.log('solar system home contract: ok');
