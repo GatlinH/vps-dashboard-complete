@@ -212,7 +212,8 @@ describe('visible orbital playback presets and bounded epoch readiness', () => {
     context.requests[0].reject(new Error('now current'));
     await drain();
     expect(context.clock.rate).toBe(1);
-    expect(context.solar.timeControls.status.textContent).toContain('now current');
+    expect(context.solar.timeControls.element.dataset.playbackReason).toContain('now current');
+    expect(context.solar.timeControls.status.textContent).toContain('当前历元加载失败');
   });
 
   it('keeps only one speculative request in flight at the highest new rate', () => {
@@ -265,7 +266,10 @@ describe('visible orbital playback presets and bounded epoch readiness', () => {
     context.solar._advanceBodies(0);
     expect(context.clock.rate).toBe(1);
     expect(context.solar.timeSample.utcMs).toBe(context.wall);
-    expect(context.solar.timeControls.status.textContent).toContain('current epoch failed');
+    expect(context.solar.timeControls.element.dataset.playbackReason).toContain(
+      'current epoch failed',
+    );
+    expect(context.solar.timeControls.status.textContent).toContain('当前历元加载失败');
   });
 
   it('ignores stale active rejection after a native return to realtime', async () => {

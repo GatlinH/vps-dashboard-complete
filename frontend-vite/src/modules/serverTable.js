@@ -1482,7 +1482,7 @@ function renderHealthSummary(server, probeRows = [], pingTargetsData = null, cpu
   const heartbeat = h.online === true ? t('agentOnline') : (h.online === false ? t('agentOffline') : t('noSample'));
   const statusText = h.state === 'danger' ? t('abnormal') : (h.state === 'warn' ? t('attention') : (h.state === 'unknown' ? t('noSample') : t('healthy')));
   const alertText = h.dangerCount ? `${h.dangerCount} ${t('critical')}` : (h.warnCount ? `${h.warnCount} ${t('reminder')}` : `0 ${t('alerts')}`);
-  return `<section class="detail-health-summary is-${h.state}" aria-label="${t('healthStatus')}">
+  return `<section class="detail-health-summary is-${h.state}" data-i18n-aria="healthStatus" aria-label="${t('healthStatus')}">
     <div class="health-main"><span>${t('healthStatus')}</span><strong>${statusText}</strong><em>${heartbeat} · ${alertText}</em></div>
     <div><span>${t('latestSample')}</span><strong>${h.latest.ageText}</strong><em>${t('backendSampleInterval')} ${h.latest.sampleSec ? `${h.latest.sampleSec}s` : '—'}</em></div>
     <div><span>${t('healthResources')}</span><strong>CPU ${cpu}</strong><em>${t('memory')} ${mem} · ${t('disk')} ${disk}</em></div>
@@ -1633,7 +1633,7 @@ function renderRealtimeResourcePanels(server, trafficData, upSeries = [], downSe
   const limitGb = Number(trafficData?.limit_gb ?? server.traffic_limit_gb ?? 0);
   const trafficPct = limitGb > 0 ? clampPct((usedGb / limitGb) * 100) : 0;
   const loadGuess = Number.isFinite(cpuPct) && cpuCores > 0 ? (cpuPct / 100 * cpuCores).toFixed(2) : '—';
-  return `<section class="probe-observability-grid" id="detailRealtimePanels" aria-label="实时资源监控">
+  return `<section class="probe-observability-grid" id="detailRealtimePanels" data-i18n-aria="detailResources" aria-label="${t('detailResources')}">
     ${runtimeEnvironmentCard}
     <div class="probe-card allocation-card">
       <div class="probe-card-head"><h2 data-i18n="allocation">${t('allocation')}</h2><span>ALC • 02</span></div>
@@ -1654,7 +1654,7 @@ function renderRealtimeResourcePanels(server, trafficData, upSeries = [], downSe
       </div>
     </div>
     <div class="probe-card bandwidth-card">
-      <div class="probe-card-head"><h2 data-i18n="bandwidth">${t('bandwidth')}</h2><span>NET • 04 · 实时速率5点平滑</span></div>
+      <div class="probe-card-head"><h2 data-i18n="bandwidth">${t('bandwidth')}</h2><span data-i18n="detailRateSmooth">${t('detailRateSmooth')}</span></div>
       <div class="probe-bandwidth-now">
         <div><span data-i18n="uplink">${t('uplink')}</span><strong>↑ ${fmtRate(latestUp)}</strong></div>
         <div><span data-i18n="downlink">${t('downlink')}</span><strong>↓ ${fmtRate(latestDown)}</strong></div>
@@ -2071,9 +2071,9 @@ function renderGlobalVpsProbeRows(vpsProbeTargetsData) {
     }).join('');
   }
   if (unavailable) {
-    return '<tr class="probe-empty-row"><td colspan="4"><span>暂无节点侧互探采样</span><em>目标已识别，等待当前 VPS Agent 上报</em></td></tr>';
+    return `<tr class="probe-empty-row"><td colspan="4"><span data-i18n="noPeerProbeSamples">${t('noPeerProbeSamples')}</span><em data-i18n="detailPeerWaiting">${t('detailPeerWaiting')}</em></td></tr>`;
   }
-  return '<tr class="probe-empty-row"><td colspan="4"><span>暂无其它 VPS 可互探</span><em>全球探针 = 当前节点 → 其它节点；仅 1 台时为空</em></td></tr>';
+  return `<tr class="probe-empty-row"><td colspan="4"><span data-i18n="detailNoPeers">${t('detailNoPeers')}</span><em data-i18n="detailOnlyOne">${t('detailOnlyOne')}</em></td></tr>`;
 }
 
 function renderProbeRows(pingTargetsData, pingData) {
@@ -2083,7 +2083,7 @@ function renderProbeRows(pingTargetsData, pingData) {
     const loss = target.stats?.loss_pct != null ? Math.max(0, Number(target.stats.loss_pct)) : null;
     return `<tr><td>${target.label || 'probe'}</td><td>${ms != null ? ms.toFixed(0) : '—'}</td><td>${loss != null ? loss.toFixed(0) + '%' : '—'}</td><td>${probeLinkBar(ms, loss)}</td></tr>`;
   }).join('');
-  return '<tr class="probe-empty-row"><td colspan="4"><span>未读取到延迟监测目标</span><em>请在后台「延迟监测」配置 ping_targets</em></td></tr>';
+  return `<tr class="probe-empty-row"><td colspan="4"><span data-i18n="detailNoTargets">${t('detailNoTargets')}</span><em data-i18n="detailConfigureTargets">${t('detailConfigureTargets')}</em></td></tr>`;
 }
 
 async function refreshDetailProbeTargetsNow(serverId) {
@@ -2222,7 +2222,7 @@ async function renderDetailPage(serverId, hydratedPayload = null, generation = b
         const grid = document.getElementById('detailPageGrid');
         if (grid) {
           grid.setAttribute('aria-busy', 'false');
-          grid.innerHTML = `<div class="detail-error">详情加载失败：${escapeHtml(error?.message || error)}</div>`;
+          grid.innerHTML = `<div class="detail-error"><span data-i18n="detailLoadFailed">${t('detailLoadFailed')}</span>${escapeHtml(error?.message || error)}</div>`;
         }
       },
     });

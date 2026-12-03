@@ -452,15 +452,15 @@ describe('Mobile controller production behavior with controlled external boundar
       'Earth',
     ]);
     expect(harness.status().textContent).toBe(t('mobileNavLoading'));
-    const fallbackLanguage = Object.keys(LANGUAGE_PACKS).find(
+    const localizedLanguage = Object.keys(LANGUAGE_PACKS).find(
       (language) => !['zh', 'en'].includes(language),
     );
-    setLanguage(fallbackLanguage);
+    setLanguage(localizedLanguage);
     expect(harness.buttons().map((button) => button.children[1].textContent)).toEqual([
-      '后台',
-      '资产',
-      '详情',
-      '地球',
+      LANGUAGE_PACKS[localizedLanguage].mobileNavAdmin,
+      LANGUAGE_PACKS[localizedLanguage].mobileNavAssets,
+      LANGUAGE_PACKS[localizedLanguage].mobileNavDetails,
+      LANGUAGE_PACKS[localizedLanguage].mobileNavEarth,
     ]);
     harness.controller.destroy();
     setLanguage('zh');

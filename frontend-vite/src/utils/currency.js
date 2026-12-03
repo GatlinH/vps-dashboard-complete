@@ -4,6 +4,7 @@ import '../globals/dashboardGlobals.js';
  * 货币换算 + 剩余价值计算
  */
 import { state } from '../store/state.js';
+import { t } from '../core/preferences.js';
 
 const referenceEndpoint = '/api/v1/exchange/rates?base=USD';
 const referenceCacheKey = 'vps:fx:usd-reference:v1';
@@ -194,13 +195,13 @@ export function updateRateDisplay() {
   const eur = Number(exchangeRates.EUR || 0).toFixed(4);
   const map = {
     CNY: `1 USD = ${cny} CNY`,
-    USD: `基准货币 USD`,
+    USD: `${t('fxBase')} USD`,
     EUR: `1 USD = ${eur} EUR`,
   };
-  const labels = { live_ref: '参考价', cached_ref: '旧报价', default_estimate: '默认估算' };
+  const labels = { live_ref: t('fxLive'), cached_ref: t('fxCached'), default_estimate: t('fxDefault') };
   const sourceTime = lastValidQuoteTimestampMs === null
-    ? '未同步报价'
-    : `报价 ${new Date(lastValidQuoteTimestampMs).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+    ? t('fxUnsynced')
+    : `${t('fxQuote')} ${new Date(lastValidQuoteTimestampMs).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
   el.textContent = `${labels[exchangeRatesStatus] || labels.default_estimate} ${map[currency] || map.CNY} · ${sourceTime}`;
 }
 

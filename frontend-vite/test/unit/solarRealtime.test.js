@@ -256,7 +256,8 @@ describe('independent native time controls', () => {
       { utcMs: Date.now(), rate: 1, mode: 'realtime', jdTdb: 2461000 },
       { status: 'loading', lastAppliedJd: null, lastAppliedUtcMs: null },
     );
-    expect(controls.status.textContent).toContain('actual applied epoch: none');
+    expect(controls.element.dataset.status).toBe('loading');
+    expect(controls.status.textContent).toContain('实际应用历元：无记录');
     expect(controls.buttons[0].attributes['aria-pressed']).toBe('true');
     controls.dispose();
     expect(host.children).toHaveLength(0);

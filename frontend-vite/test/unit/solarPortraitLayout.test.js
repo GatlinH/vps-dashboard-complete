@@ -231,7 +231,7 @@ describe('TimeControls behavior with an external DOM boundary', () => {
       { utcMs: 0, rate: 86400, jdTdb: 2451545, mode: 'manual' },
       { status: 'ready', lastAppliedJd: 2451545, lastAppliedUtcMs: 0 },
     );
-    expect(controls.time.textContent).toBe('2451545.000000000 JD TDB (LSK extrapolated) ');
+    expect(controls.time.textContent).toBe('2451545.000000000 JD TDB (LSK 外推) ');
     expect(controls.mode.dataset.mode).toBe('manual');
     expect(controls.buttons.map((button) => button.attributes.get('aria-pressed'))).toEqual([
       'false',

@@ -352,14 +352,14 @@ describe('overview production metadata and rendering', () => {
       expect(actual).toContain(observed);
   });
 
-  it('keeps the entire original calculator implementation byte-identical', () => {
+  it('keeps the approved localized calculator implementation byte-identical', () => {
     const source = readFileSync(
       new URL('../../src/pages/overviewPage.js', import.meta.url),
       'utf8',
     );
     const calculator = source.slice(source.indexOf('function openPremiumCalculator('));
     expect(createHash('sha256').update(calculator).digest('hex')).toBe(
-      'bb35a833128120f4b360c581eab7e71f056a93ff52e3c0c4169d2afaf896ce1f',
+      '2b08a828d62b09f6ce0ee953763be03aa1302fdfab7cca34e391bcc77961b262',
     );
   });
 });

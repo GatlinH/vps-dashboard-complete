@@ -1,6 +1,6 @@
 import { renderConsoleOuterFrame } from './consoleOuterFrame.js';
 import { state } from '../store/state.js';
-import { LANGUAGE_PACKS, currentLanguage, t } from '../core/preferences.js';
+import { LANGUAGE_PACKS, currentLanguage, t, applyLanguage } from '../core/preferences.js';
 import { toDisplay, calcResidualValue, sourceAmountToCny, getSourceCurrency, updateRateDisplay } from '../utils/currency.js';
 import { getTrafficPct } from '../utils/traffic.js';
 import { normalizePublicServer } from '../services/serverGroups.js';
@@ -226,7 +226,7 @@ export function renderOverviewNodeCard(s) {
   const specification = (key) => {
     const value = Number(s[key]);
     if (!raw[key] || !Number.isFinite(value) || value < 0) return '—';
-    return key === 'cpu' ? `${value} 核` : fmtResourceGb(value);
+    return key === 'cpu' ? `${value} ${t('overviewSummaryCores')}` : fmtResourceGb(value);
   };
   const cpuValue = overviewMetricValue(s, 'cpu_use');
   const ramValue = overviewMetricValue(s, 'ram_use');
@@ -252,33 +252,33 @@ export function renderOverviewNodeCard(s) {
   const safeProvider = escText(s.provider_guess || s.provider || t('unknownProvider'));
   const safeLocation = escText(s.location || s.city || s.region || s.country || t('unknownRegion'));
   const expiryDays = daysUntilExpiry(s.expiry);
-  const expiryText = expiryDays == null ? '—' : `${String(s.expiry).split('T')[0]} · ${expiryDays} 天`;
+  const expiryText = expiryDays == null ? '—' : `${String(s.expiry).split('T')[0]} · ${expiryDays} ${t('overviewSummaryDays')}`;
   const priceText = raw.price && Number.isFinite(Number(s.price))
     ? `${toDisplay(sourceAmountToCny(s.price, getSourceCurrency(s)))}${s.period ? ` / ${s.period}` : ''}` : '—';
   return `
     <article class="public-overview-card is-v2-card status-${statusCls}${master ? ' is-master' : ''}" data-id="${safeId}" data-group-key="${escText(group.id || `name:${group.name}`)}" role="link" tabindex="0" aria-label="${safeDisplayName}"${groupStyle}>
       <div class="public-overview-head">
-        <div><span class="public-overview-flag">${safeFlag}</span><strong>${safeDisplayName}</strong>${master ? `<em class="overview-master-badge">${t('overviewMaster')}</em>` : ''}</div>
-        <div class="public-overview-actions"><button class="public-money-btn" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} 计算器">计算器</button><span class="public-overview-status is-${statusCls}">${s.status ? escText(t(statusCls)) : '—'}</span></div>
+        <div><span class="public-overview-flag">${safeFlag}</span><strong>${safeDisplayName}</strong>${master ? `<em class="overview-master-badge">${escText(t('overviewMaster'))}</em>` : ''}</div>
+        <div class="public-overview-actions"><button class="public-money-btn" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} ${escText(t('calculator'))}">${escText(t('calculator'))}</button><span class="public-overview-status is-${statusCls}">${s.status ? escText(t(statusCls)) : '—'}</span></div>
       </div>
       <div class="public-overview-meta"><span class="overview-group-chip">${escText(group.name)}</span> · ${safeProvider} · ${safeLocation}</div>
-      <div class="overview-hostname">主机名 <span data-overview-field="hostname">${escText(raw.hostname ? s.hostname : '—')}</span></div>
+      <div class="overview-hostname">${escText(t('overviewHostname'))} <span data-overview-field="hostname">${escText(raw.hostname ? s.hostname : '—')}</span></div>
       <div class="overview-card-facts">
-        <span>系统 <b>${escText(s.os || '—')}</b></span>
-        <span>到期 <b>${escText(expiryText)}</b></span>
-        <span>在线时长 <b>${escText(s.uptime ?? '—')}</b></span>
-        <span>资费 <b>${escText(priceText)}</b></span>
+        <span>${escText(t('overviewSystem'))} <b>${escText(s.os || '—')}</b></span>
+        <span>${escText(t('overviewExpiry'))} <b>${escText(expiryText)}</b></span>
+        <span>${escText(t('overviewUptime'))} <b>${escText(s.uptime ?? '—')}</b></span>
+        <span>${escText(t('overviewCost'))} <b>${escText(priceText)}</b></span>
       </div>
       <div class="overview-resource-grid">
         ${renderOverviewMetric('CPU', cpuValue, specification('cpu'))}
         ${renderOverviewMetric('RAM', ramValue, specification('ram'))}
         ${renderOverviewMetric('DISK', diskValue, specification('disk'))}
-        ${renderOverviewMetric('流量', Number.isFinite(trafficValue) ? trafficValue : null, trafficSpec)}
+        ${renderOverviewMetric(t('overviewTraffic'), Number.isFinite(trafficValue) ? trafficValue : null, trafficSpec)}
       </div>
       <div class="overview-card-stats">
-        <div><span>即时网速</span><strong>↑ ${escText(overviewRateValue(s, 'net_up'))}</strong><strong>↓ ${escText(overviewRateValue(s, 'net_down'))}</strong></div>
-        <div><span>本月 / 本周期流量</span><strong>↑ ${escText(overviewTrafficValue(s, 'traffic_up_gb'))}</strong><strong>↓ ${escText(overviewTrafficValue(s, 'traffic_down_gb'))}</strong></div>
-        <div><span>剩余价值</span><button class="public-money-btn overview-residual-btn" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} 剩余价值计算器">${escText(raw.price ? toDisplay(baseValue) : '—')}</button></div>
+        <div><span>${escText(t('overviewSummaryRates'))}</span><strong>↑ ${escText(overviewRateValue(s, 'net_up'))}</strong><strong>↓ ${escText(overviewRateValue(s, 'net_down'))}</strong></div>
+        <div><span>${escText(t('overviewCycleTraffic'))}</span><strong>↑ ${escText(overviewTrafficValue(s, 'traffic_up_gb'))}</strong><strong>↓ ${escText(overviewTrafficValue(s, 'traffic_down_gb'))}</strong></div>
+        <div><span>${escText(t('residualValue'))}</span><button class="public-money-btn overview-residual-btn" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} ${escText(t('residualValue'))} ${escText(t('calculator'))}">${escText(raw.price ? toDisplay(baseValue) : '—')}</button></div>
       </div>
       <div class="overview-ping" data-server-id="${safeId}">${renderOverviewPing({ id: safeId, ...overviewPingController?.getState(safeId) })}</div>
     </article>`;
@@ -363,7 +363,7 @@ export function renderPublicOverviewPage(onRequestRerender) {
   app.innerHTML = `
     <section class="public-overview-page starship-console-page overview-layout-v2 lcars-theme-applied">
       ${renderConsoleOuterFrame()}
-      <div class="public-overview-floating-topbar overview-compact-topbar" aria-label="资产总览导航与显示设置">
+      <div class="public-overview-floating-topbar overview-compact-topbar" aria-label="${escText(t('overviewNavigation'))}">
         <div class="overview-compact-heading">
           <h1>${t('overviewTitle')}</h1>
           <span>${t('dataUpdated')}：${updatedAtText} · ${summary.status.total} ${t('overviewNodes')} · ${backendGroups.length} ${t('overviewGroups')}</span>
@@ -385,7 +385,7 @@ export function renderPublicOverviewPage(onRequestRerender) {
         </div>
       </div>
 
-      <div class="overview-group-filter" role="tablist" aria-label="按后台分组筛选节点资产">
+      <div class="overview-group-filter" role="tablist" aria-label="${escText(t('overviewGroupFilter'))}">
         ${groupTabs.map((tab) => {
           const active = tab.key === activeGroup;
           const colorStyle = tab.color ? ` style="--group-color:${escText(tab.color)}"` : '';
@@ -399,7 +399,7 @@ export function renderPublicOverviewPage(onRequestRerender) {
       ${renderOverviewControls(activeStatus, activeSort, statusCounts)}
 
       <div class="public-overview-main-grid">
-        <section class="public-overview-primary" aria-label="节点列表">
+        <section class="public-overview-primary" aria-label="${escText(t('overviewNodeList'))}">
           <div class="public-overview-flat-list" id="overviewGroupedList">
             ${renderFlatNodeList(filteredNodes, activeMeta)}
           </div>
@@ -471,27 +471,29 @@ function openPremiumCalculator({ id, name, base }) {
     modal.hidden = true;
     document.body.appendChild(modal);
   }
-  const safeName = escText(name || '未命名节点');
+  const safeName = escText(name || t('unknownNode'));
   const baseValue = Math.max(0, Number(base || 0));
   modal.hidden = false;
   modal.innerHTML = `
     <div class="premium-calc-backdrop" aria-hidden="true"></div>
-    <section class="premium-calc-card" role="dialog" aria-modal="true" aria-label="VPS 溢价折价计算器">
-      <button class="premium-calc-close" type="button" data-close="button" aria-label="关闭计算器">×</button>
-      <div class="premium-calc-kicker">VPS PRICE ADJUSTER</div>
-      <h2>溢价 / 折价计算器</h2>
+    <section class="premium-calc-card" role="dialog" aria-modal="true" data-i18n-aria="calcDialog" aria-label="${escText(t('calcDialog'))}">
+      <button class="premium-calc-close" type="button" data-close="button" data-i18n-aria="calcClose" aria-label="${escText(t('calcClose'))}">×</button>
+      <div class="premium-calc-kicker" data-i18n="calcCaption">${escText(t('calcCaption'))}</div>
+      <h2 data-i18n="calcTitle">${escText(t('calcTitle'))}</h2>
       <p class="premium-calc-node">${safeName}</p>
-      <div class="premium-calc-base"><span>剩余价值底数</span><strong id="premiumBaseText">${toDisplay(baseValue)}</strong></div>
+      <div class="premium-calc-base"><span data-i18n="calcBase">${escText(t('calcBase'))}</span><strong id="premiumBaseText">${toDisplay(baseValue)}</strong></div>
       <div class="premium-calc-grid">
-        <label><span>溢价/折价比例（%）</span><input id="premiumRatioInput" type="number" step="0.1" value="0" placeholder="例如 20 或 -15"></label>
-        <label><span>最终金额</span><input id="premiumFinalInput" type="number" step="1" value="${Math.round(baseValue)}" placeholder="也可直接输入成交价"></label>
+        <label><span data-i18n="calcRatio">${escText(t('calcRatio'))}</span><input id="premiumRatioInput" type="number" step="0.1" value="0" data-i18n-placeholder="calcRatioPlaceholder" placeholder="${escText(t('calcRatioPlaceholder'))}"></label>
+        <label><span data-i18n="calcFinal">${escText(t('calcFinal'))}</span><input id="premiumFinalInput" type="number" step="1" value="${Math.round(baseValue)}" data-i18n-placeholder="calcFinalPlaceholder" placeholder="${escText(t('calcFinalPlaceholder'))}"></label>
       </div>
       <div class="premium-calc-result">
-        <div><span>按比例结果</span><strong id="premiumFinalText">${toDisplay(baseValue)}</strong></div>
-        <div><span>反推比例</span><strong id="premiumRatioText">0.0%</strong></div>
+        <div><span data-i18n="calcResult">${escText(t('calcResult'))}</span><strong id="premiumFinalText">${toDisplay(baseValue)}</strong></div>
+        <div><span data-i18n="calcReverse">${escText(t('calcReverse'))}</span><strong id="premiumRatioText">0.0%</strong></div>
       </div>
-      <div class="premium-calc-note">公式：最终金额 = 剩余价值 × (1 + 比例/100)。比例可为负数，即折价。</div>
+      <div class="premium-calc-note" data-i18n="calcFormula">${escText(t('calcFormula'))}</div>
     </section>`;
+
+  applyLanguage();
 
   const ratioInput = modal.querySelector('#premiumRatioInput');
   const finalInput = modal.querySelector('#premiumFinalInput');
