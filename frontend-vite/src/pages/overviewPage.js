@@ -381,7 +381,7 @@ export function renderPublicOverviewPage(onRequestRerender) {
             <button class="currency-btn ${state.currency === 'USD' ? 'active' : ''}" data-currency="USD">USD</button>
             <button class="currency-btn ${state.currency === 'EUR' ? 'active' : ''}" data-currency="EUR">EUR</button>
           </div>
-          <div class="rate-display" id="rateDisplay"></div>
+          <div class="fx-reference-quote" id="rateDisplay"></div>
         </div>
       </div>
 

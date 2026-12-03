@@ -1203,3 +1203,19 @@ html[data-theme='light'] #pageRoot .detail-page-shell {
     padding-right: 0;
   }
 }
+
+.public-overview-page .fx-reference-quote,
+.detail-page-shell .fx-reference-quote {
+  display: block;
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  min-width: 0;
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.5;
+  color: inherit;
+}
