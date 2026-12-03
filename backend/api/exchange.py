@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from flask import Blueprint, jsonify, request
 import requests as req
 from extensions import redis_client
+from services.live_exchange import live_rates_response
 
 logger = logging.getLogger(__name__)
 exchange_bp = Blueprint("exchange", __name__)
@@ -58,6 +59,11 @@ def _round_amount(value):
 # ──────────────────────────────────────────────────────────────────────────────
 # 路由
 # ──────────────────────────────────────────────────────────────────────────────
+
+@exchange_bp.get("/rates/live")
+def get_live_rates():
+    return live_rates_response()
+
 
 @exchange_bp.get("/rates")
 def get_rates():
