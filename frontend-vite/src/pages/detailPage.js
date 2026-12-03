@@ -1,3 +1,4 @@
+import { renderConsoleOuterFrame } from './consoleOuterFrame.js';
 import { state } from '../store/state.js';
 import { LANGUAGE_PACKS, currentLanguage, t } from '../core/preferences.js';
 import { escapeHtmlAttribute, escapeHtmlText as escapeHtml } from '../utils/escapeHtml.js';
@@ -77,6 +78,7 @@ export function detailLoadingShell(resolvedServer = {}) {
   const chartLabels = ['网络吞吐量', 'PING 延迟', 'CPU 使用率', '内存使用率'];
   return `
     <section class="detail-page-shell starship-console-page detail-loading-page">
+      ${renderConsoleOuterFrame()}
       <div class="detail-page-topbar">
         <a class="detail-back-link" href="/" data-i18n="back">${t('back')}</a>
         <div class="detail-page-tools">
@@ -129,6 +131,7 @@ export function detailLoadingShell(resolvedServer = {}) {
 export function renderDetailNotFound(serverId, escText = (v) => String(v ?? '')) {
   return `
     <section class="detail-page-shell starship-console-page">
+      ${renderConsoleOuterFrame()}
       <a class="detail-back-link" href="/">← 返回星图</a>
       <div class="detail-error">未找到对应 VPS：${escText(serverId)}</div>
     </section>`;

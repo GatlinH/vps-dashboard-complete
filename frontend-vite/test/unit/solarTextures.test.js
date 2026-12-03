@@ -259,6 +259,7 @@ function makeBuiltSystem({ isMobile = false, loader = null } = {}) {
     bodies: [],
     ephemerisTargets: {},
     scene: new THREE.Scene(),
+    sunLight: new THREE.PointLight(0xffffff, 2.2, 0, 0),
     options: { textureLoaderFactory: loader ? () => loader : undefined },
   });
   system._buildPlanets();
@@ -536,13 +537,76 @@ describe('P3-B texture load degradation keeps the procedural scene', () => {
     system._activate('Sun');
     system._activate('Moon');
     expect(nav).toEqual({ sun: 1, moon: 1, earth: 0 });
+    const cameraPosition = system.camera.position.clone();
+    const cameraTarget = system.cameraTarget.clone();
     system._activate('Earth');
-    expect(system.cameraTween).toBeTruthy();
-    system.resetCamera();
-    expect(system.cameraTween).toBeNull();
-    expect(system.cameraAtHome).toBe(true);
-    expect(system.camera.position.toArray()).toEqual(system.homeCameraPosition.toArray());
+    expect(nav).toEqual({ sun: 1, moon: 1, earth: 1 });
+    expect(system.camera.position.toArray()).toEqual(cameraPosition.toArray());
+    expect(system.cameraTarget.toArray()).toEqual(cameraTarget.toArray());
+    expect(system.cameraTween).toBeFalsy();
   };
+
+  it('activates Earth synchronously through its button and pick without changing the solar camera', () => {
+    const { system, nav } = makeSystem({});
+    const buttons = [];
+    vi.stubGlobal('getComputedStyle', () => ({ position: 'relative' }));
+    vi.stubGlobal('document', {
+      createElement: () => {
+        const handlers = new Map();
+        return {
+          style: {},
+          setAttribute() {},
+          addEventListener(type, handler) {
+            handlers.set(type, handler);
+          },
+          click() {
+            handlers.get('click')();
+          },
+        };
+      },
+    });
+    system.container = {
+      style: {},
+      appendChild(button) {
+        buttons.push(button);
+      },
+    };
+    system.hitButtons = [];
+    system._buildHitButtons();
+
+    const assertCameraUnchanged = () => {
+      const position = system.camera.position.clone();
+      const target = system.cameraTarget.clone();
+      const quaternion = system.camera.quaternion.clone();
+      return () => {
+        expect(system.camera.position.toArray()).toEqual(position.toArray());
+        expect(system.cameraTarget.toArray()).toEqual(target.toArray());
+        expect(system.camera.quaternion.toArray()).toEqual(quaternion.toArray());
+        expect(system.cameraTween).toBeFalsy();
+      };
+    };
+
+    let assertUnchanged = assertCameraUnchanged();
+    buttons[0].click();
+    expect(nav.earth).toBe(1);
+    assertUnchanged();
+
+    system.camera.lookAt(system.cameraTarget);
+    system.camera.updateMatrixWorld(true);
+    system.earth.updateMatrixWorld(true);
+    system.moon.position.set(100, 0, 0);
+    system.moon.updateMatrixWorld(true);
+    system.raycaster = new THREE.Raycaster();
+    system.pointer = new THREE.Vector2();
+    system.canvas = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 640, height: 480 }),
+    };
+
+    assertUnchanged = assertCameraUnchanged();
+    system._pickAt({ clientX: 320, clientY: 240 });
+    expect(nav.earth).toBe(2);
+    assertUnchanged();
+  });
 
   it('keeps procedural textures and navigation when the manifest 404s', async () => {
     const harness = makeSystem({});

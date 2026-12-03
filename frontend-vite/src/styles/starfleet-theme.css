@@ -870,3 +870,336 @@ html[data-theme="light"] .public-overview-page.overview-layout-v2 {
   .public-overview-page.overview-layout-v2 .overview-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .public-overview-page.overview-layout-v2 .public-overview-list.overview-v2-list { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* A separate, non-interactive hull outline beneath the console content. */
+.console-outer-frame {
+  --frame-rail: #16c8ed;
+  --frame-inner: #78eaff;
+  --frame-accent: #c0f8ff;
+  --frame-trace: #21aeca;
+  --frame-glow: rgb(45 215 255 / 28%);
+  --frame-chamfer: 20px;
+  --frame-line: 2px;
+  --frame-brace: 4px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+.starship-console-page > .console-outer-frame {
+  z-index: 0;
+}
+
+.console-outer-frame > span {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+}
+
+.console-outer-frame__rail {
+  inset: 8px;
+  background: var(--frame-rail);
+  clip-path: polygon(
+    var(--frame-chamfer) 0, calc(100% - var(--frame-chamfer)) 0,
+    100% var(--frame-chamfer), 100% calc(100% - var(--frame-chamfer)),
+    calc(100% - var(--frame-chamfer)) 100%, var(--frame-chamfer) 100%,
+    0 calc(100% - var(--frame-chamfer)), 0 var(--frame-chamfer),
+    var(--frame-chamfer) 0,
+    calc(var(--frame-chamfer) + 1px) var(--frame-line),
+    var(--frame-line) calc(var(--frame-chamfer) + 1px),
+    var(--frame-line) calc(100% - var(--frame-chamfer) - 1px),
+    calc(var(--frame-chamfer) + 1px) calc(100% - var(--frame-line)),
+    calc(100% - var(--frame-chamfer) - 1px) calc(100% - var(--frame-line)),
+    calc(100% - var(--frame-line)) calc(100% - var(--frame-chamfer) - 1px),
+    calc(100% - var(--frame-line)) calc(var(--frame-chamfer) + 1px),
+    calc(100% - var(--frame-chamfer) - 1px) var(--frame-line),
+    calc(var(--frame-chamfer) + 1px) var(--frame-line)
+  );
+}
+
+.console-outer-frame--rail-inner {
+  inset: 14px;
+  --frame-chamfer: 18px;
+  --frame-line: 1.5px;
+  border: 1.5px solid var(--frame-inner);
+  background: var(--frame-inner);
+  opacity: 0.7;
+}
+
+.console-outer-frame__corner {
+  top: 8px;
+  left: 8px;
+  width: clamp(38px, 5vw, 62px);
+  height: clamp(38px, 5vw, 62px);
+  background: var(--frame-accent);
+  filter: drop-shadow(0 0 4px var(--frame-glow));
+  clip-path: polygon(
+    0 var(--frame-chamfer), var(--frame-chamfer) 0, 100% 0,
+    100% var(--frame-brace), calc(var(--frame-chamfer) + 2px) var(--frame-brace),
+    var(--frame-brace) calc(var(--frame-chamfer) + 2px),
+    var(--frame-brace) 100%, 0 100%
+  );
+}
+
+.console-outer-frame--corner-top-right {
+  right: 8px;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+.console-outer-frame--corner-bottom-left {
+  top: auto;
+  bottom: 8px;
+  transform: scaleY(-1);
+}
+
+.console-outer-frame--corner-bottom-right {
+  top: auto;
+  right: 8px;
+  bottom: 8px;
+  left: auto;
+  transform: scale(-1);
+}
+
+.console-outer-frame__top-notch {
+  top: 8px;
+  left: 23%;
+  width: min(36%, 280px);
+  height: 17px;
+  background: linear-gradient(180deg, var(--frame-trace) 0 1px, var(--frame-accent) 1px 4px, var(--frame-rail) 100%);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 12px, 39% 12px,
+    calc(39% - 5px) 17px, 13px 17px, 0 4px);
+}
+
+.console-outer-frame__tick {
+  top: 11px;
+  width: 3px;
+  height: 12px;
+  background: var(--frame-accent);
+  transform: skewX(-35deg);
+}
+
+.console-outer-frame--tick-first { left: 62%; }
+.console-outer-frame--tick-second { left: calc(62% + 8px); }
+.console-outer-frame--tick-third { left: calc(62% + 16px); }
+
+.console-outer-frame__side-trace {
+  top: 31%;
+  left: 8px;
+  width: 12px;
+  height: clamp(62px, 14vh, 124px);
+  background: var(--frame-trace);
+  clip-path: polygon(0 0, 3px 0, 3px 28%, 12px calc(28% + 9px),
+    12px 100%, 0 100%);
+}
+
+.console-outer-frame--side-trace-right {
+  top: 54%;
+  right: 8px;
+  left: auto;
+  transform: scaleX(-1);
+}
+
+.console-outer-frame__bottom-tie {
+  right: 18%;
+  bottom: 8px;
+  width: min(28%, 210px);
+  height: 13px;
+  background: var(--frame-accent);
+  clip-path: polygon(0 100%, 10px 2px, calc(100% - 24px) 2px,
+    calc(100% - 14px) 10px, 100% 10px, 100% 100%);
+}
+
+html[data-theme="light"] .starship-console-page .console-outer-frame {
+  --frame-rail: #16778a;
+  --frame-inner: #278b99;
+  --frame-accent: #075568;
+  --frame-trace: #216c7a;
+  --frame-glow: rgb(12 98 117 / 15%);
+}
+
+@media (max-width: 640px) {
+  .console-outer-frame {
+    --frame-chamfer: clamp(10px, 2.5vw, 18px);
+    --frame-brace: 3px;
+  }
+
+  .console-outer-frame--rail-inner {
+    --frame-chamfer: clamp(10px, 2.5vw, 18px);
+  }
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2,
+#pageRoot .detail-page-shell {
+  --inner-card-outline: #64d9d4;
+  --inner-card-decoration-opacity: 1;
+  --inner-card-crease-size: 26px;
+  --inner-card-crease-inset: 10px;
+}
+html[data-theme='dark'] #pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2,
+html[data-theme='dark'] #pageRoot .detail-page-shell {
+  --inner-card-outline: #74ded4;
+}
+html[data-theme='light'] #pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2,
+html[data-theme='light'] #pageRoot .detail-page-shell {
+  --inner-card-outline: #086d69;
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary],
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id],
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .probe-card,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-chart-card,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-panel,
+#pageRoot .detail-page-shell .overview-summary-card[data-overview-summary],
+#pageRoot .detail-page-shell .public-overview-card.is-v2-card[data-id],
+#pageRoot .detail-page-shell .probe-card,
+#pageRoot .detail-page-shell .fleet-chart-card,
+#pageRoot .detail-page-shell .fleet-panel {
+  position: relative;
+  --inner-card-crease-position: var(--inner-card-crease-inset) auto auto var(--inner-card-crease-inset);
+  --inner-card-crease-rotation: 0deg;
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary]::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id]::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .probe-card::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-chart-card::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-panel::before,
+#pageRoot .detail-page-shell .overview-summary-card[data-overview-summary]::before,
+#pageRoot .detail-page-shell .public-overview-card.is-v2-card[data-id]::before,
+#pageRoot .detail-page-shell .probe-card::before,
+#pageRoot .detail-page-shell .fleet-chart-card::before,
+#pageRoot .detail-page-shell .fleet-panel::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: var(--inner-card-decoration-opacity);
+  inset: 6px;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  box-shadow: none;
+  background: var(--inner-card-outline);
+  clip-path: polygon(evenodd, 12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px), 0 12px, 12px 0, 12.5px 1px, 1px 12.5px, 1px calc(100% - 12.5px), 12.5px calc(100% - 1px), calc(100% - 12.5px) calc(100% - 1px), calc(100% - 1px) calc(100% - 12.5px), calc(100% - 1px) 12.5px, calc(100% - 12.5px) 1px, 12.5px 1px);
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary]::after,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id]::after,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .probe-card::after,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-chart-card::after,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .fleet-panel::after,
+#pageRoot .detail-page-shell .overview-summary-card[data-overview-summary]::after,
+#pageRoot .detail-page-shell .public-overview-card.is-v2-card[data-id]::after,
+#pageRoot .detail-page-shell .probe-card::after,
+#pageRoot .detail-page-shell .fleet-chart-card::after,
+#pageRoot .detail-page-shell .fleet-panel::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  opacity: var(--inner-card-decoration-opacity);
+  inset: var(--inner-card-crease-position);
+  width: var(--inner-card-crease-size);
+  height: var(--inner-card-crease-size);
+  border: 0;
+  border-radius: 0;
+  transform: rotate(var(--inner-card-crease-rotation));
+  transform-origin: center;
+  box-shadow: none;
+  background: var(--inner-card-outline);
+  clip-path: polygon(0 40%, 40% 0, 100% 0, 100% 12%, 45% 12%, 12% 45%, 12% 100%, 0 100%);
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n + 2),
+#pageRoot .detail-page-shell :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n + 2) {
+  --inner-card-crease-position: var(--inner-card-crease-inset) var(--inner-card-crease-inset) auto auto;
+  --inner-card-crease-rotation: 90deg;
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n + 3),
+#pageRoot .detail-page-shell :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n + 3) {
+  --inner-card-crease-position: auto var(--inner-card-crease-inset) var(--inner-card-crease-inset) auto;
+  --inner-card-crease-rotation: 180deg;
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n),
+#pageRoot .detail-page-shell :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id], .probe-card, .fleet-chart-card, .fleet-panel):nth-child(4n) {
+  --inner-card-crease-position: auto auto var(--inner-card-crease-inset) var(--inner-card-crease-inset);
+  --inner-card-crease-rotation: 270deg;
+}
+@media (max-width: 640px) {
+  #pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2,
+  #pageRoot .detail-page-shell {
+    --inner-card-decoration-opacity: 0.65;
+    --inner-card-crease-size: 20px;
+  }
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id]) :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id])::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id]) :is(.overview-summary-card[data-overview-summary], .public-overview-card.is-v2-card[data-id])::after,
+#pageRoot .detail-page-shell :is(.probe-card, .fleet-chart-card, .fleet-panel) :is(.probe-card, .fleet-chart-card, .fleet-panel)::before,
+#pageRoot .detail-page-shell :is(.probe-card, .fleet-chart-card, .fleet-panel) :is(.probe-card, .fleet-chart-card, .fleet-panel)::after {
+  content: none;
+  display: none;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-compact-heading h1,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-title {
+  font-family: Bahnschrift, 'DIN Alternate', 'DIN Condensed', system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.035em;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] {
+  --overview-card-content-safe: calc(var(--inner-card-crease-size) + var(--inner-card-crease-inset) + 6px);
+  position: relative;
+  isolation: isolate;
+  padding-top: var(--overview-card-content-safe);
+  padding-left: var(--overview-card-content-safe);
+  padding-right: var(--overview-card-content-safe);
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary]::before,
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary]::after {
+  z-index: 0;
+  pointer-events: none;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] > :not(details),
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] details > :not(summary),
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] .overview-summary-title {
+  position: relative;
+  z-index: 1;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] details {
+  position: static;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] details > summary {
+  position: absolute;
+  inset: auto;
+  top: calc(var(--overview-card-content-safe) + 8px);
+  right: calc(var(--overview-card-content-safe) + 12px);
+  z-index: 2;
+}
+
+@media (max-width: 768px) {
+  #pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] details > summary {
+    position: relative;
+    inset: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    margin-block: 8px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    height: auto;
+    max-height: none;
+    line-height: 1.5;
+  }
+
+  #pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .overview-summary-card[data-overview-summary] h2 {
+    padding-right: 0;
+  }
+}

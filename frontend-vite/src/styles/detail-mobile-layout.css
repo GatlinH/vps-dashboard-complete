@@ -1,7 +1,14 @@
 @media (max-width: 768px) {
   .detail-page-shell:has(.fleet-detail-console) {
-    padding: 8px;
+    --detail-frame-inline: 24px;
+    padding: 34px var(--detail-frame-inline) 36px;
     overflow-x: visible;
+  }
+
+  .detail-page-shell .allocation-card .allocation-badge-slot {
+    --allocation-badge-shift: none;
+    display: grid;
+    place-items: center;
   }
   .detail-page-shell .detail-page-grid {
     display: block;

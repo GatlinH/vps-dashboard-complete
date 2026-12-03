@@ -1,3 +1,4 @@
+import { renderConsoleOuterFrame } from './consoleOuterFrame.js';
 import { state } from '../store/state.js';
 import { LANGUAGE_PACKS, currentLanguage, t } from '../core/preferences.js';
 import { toDisplay, calcResidualValue, sourceAmountToCny, getSourceCurrency, updateRateDisplay } from '../utils/currency.js';
@@ -361,6 +362,7 @@ export function renderPublicOverviewPage(onRequestRerender) {
   app.setAttribute('data-theme-style', 'lcars');
   app.innerHTML = `
     <section class="public-overview-page starship-console-page overview-layout-v2 lcars-theme-applied">
+      ${renderConsoleOuterFrame()}
       <div class="public-overview-floating-topbar overview-compact-topbar" aria-label="资产总览导航与显示设置">
         <div class="overview-compact-heading">
           <h1>${t('overviewTitle')}</h1>
