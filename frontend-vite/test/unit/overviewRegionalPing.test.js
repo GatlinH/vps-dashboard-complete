@@ -359,7 +359,7 @@ describe('overview production metadata and rendering', () => {
     );
     const calculator = source.slice(source.indexOf('function openPremiumCalculator('));
     expect(createHash('sha256').update(calculator).digest('hex')).toBe(
-      '2b08a828d62b09f6ce0ee953763be03aa1302fdfab7cca34e391bcc77961b262',
+      'a42b5f4bb86118ec72e5f1cbdcc93c6f57d97286fc27516c13964ee21a05d757',
     );
   });
 });

@@ -3,6 +3,7 @@ import { state } from '../store/state.js';
 import { LANGUAGE_PACKS, currentLanguage, t, applyLanguage } from '../core/preferences.js';
 import { toDisplay, calcResidualValue, sourceAmountToCny, getSourceCurrency, updateRateDisplay } from '../utils/currency.js';
 import { getTrafficPct } from '../utils/traffic.js';
+import { nominalResidual, validateLiveQuote, convertAmount } from '../utils/calculatorFx.js';
 import { normalizePublicServer } from '../services/serverGroups.js';
 import { createOverviewPingController, renderOverviewPing } from '../services/overviewPing.js';
 import { summarizeOverview } from './overviewSummary.js';
@@ -468,11 +469,24 @@ function openPremiumCalculator({ id, name, base }) {
     modal = document.createElement('div');
     modal.className = 'premium-calc-modal';
     modal.id = 'premiumCalcModal';
-    modal.hidden = true;
     document.body.appendChild(modal);
   }
-  const safeName = escText(name || t('unknownNode'));
-  const baseValue = Math.max(0, Number(base || 0));
+  modal._premiumCalcCleanup?.();
+
+  const currencies = ['CNY', 'USD', 'EUR'];
+  const symbols = { CNY: '¥', USD: '$', EUR: '€' };
+  const server = state.servers.find(server => String(server.id) === String(id));
+  const nominal = server ? nominalResidual(server) : null;
+  let selected = currencies.includes(state.currency) ? state.currency : 'CNY';
+  let mode = 'ratio';
+  let quote = null;
+  let pending = null;
+  let requestTimer = null;
+  let expiryTimer = null;
+  let generation = 0;
+  let closed = false;
+  const listeners = new AbortController();
+
   modal.hidden = false;
   modal.innerHTML = `
     <div class="premium-calc-backdrop" aria-hidden="true"></div>
@@ -480,52 +494,212 @@ function openPremiumCalculator({ id, name, base }) {
       <button class="premium-calc-close" type="button" data-close="button" data-i18n-aria="calcClose" aria-label="${escText(t('calcClose'))}">×</button>
       <div class="premium-calc-kicker" data-i18n="calcCaption">${escText(t('calcCaption'))}</div>
       <h2 data-i18n="calcTitle">${escText(t('calcTitle'))}</h2>
-      <p class="premium-calc-node">${safeName}</p>
-      <div class="premium-calc-base"><span data-i18n="calcBase">${escText(t('calcBase'))}</span><strong id="premiumBaseText">${toDisplay(baseValue)}</strong></div>
+      <p class="premium-calc-node">${escText(name || t('unknownNode'))}</p>
+      <div class="currency-switch premium-calc-currencies" role="group" data-i18n-aria="calcCurrencyGroup" aria-label="${escText(t('calcCurrencyGroup'))}">
+        ${currencies.map(currency => `<button type="button" class="currency-btn${currency === selected ? ' active' : ''}" data-calc-currency="${currency}" aria-pressed="${currency === selected}">${currency}</button>`).join('')}
+      </div>
+      <div id="premiumFxStatus" role="status" aria-live="polite" data-fx-state="local"><span data-i18n="calcFxLocal">${escText(t('calcFxLocal'))}</span> <time hidden></time></div>
+      <div class="premium-calc-base"><span data-i18n="calcBase">${escText(t('calcBase'))}</span><strong id="premiumBaseText">—</strong></div>
       <div class="premium-calc-grid">
-        <label><span data-i18n="calcRatio">${escText(t('calcRatio'))}</span><input id="premiumRatioInput" type="number" step="0.1" value="0" data-i18n-placeholder="calcRatioPlaceholder" placeholder="${escText(t('calcRatioPlaceholder'))}"></label>
-        <label><span data-i18n="calcFinal">${escText(t('calcFinal'))}</span><input id="premiumFinalInput" type="number" step="1" value="${Math.round(baseValue)}" data-i18n-placeholder="calcFinalPlaceholder" placeholder="${escText(t('calcFinalPlaceholder'))}"></label>
+        <label><span data-i18n="calcRatio">${escText(t('calcRatio'))}</span><input id="premiumRatioInput" type="number" step="any" value="0" data-i18n-placeholder="calcRatioPlaceholder" placeholder="${escText(t('calcRatioPlaceholder'))}"></label>
+        <label><span data-i18n="calcFinal">${escText(t('calcFinal'))}</span><input id="premiumFinalInput" type="number" step="any" data-i18n-placeholder="calcFinalPlaceholder" placeholder="${escText(t('calcFinalPlaceholder'))}"><span data-calc-unit>${selected}</span></label>
       </div>
       <div class="premium-calc-result">
-        <div><span data-i18n="calcResult">${escText(t('calcResult'))}</span><strong id="premiumFinalText">${toDisplay(baseValue)}</strong></div>
-        <div><span data-i18n="calcReverse">${escText(t('calcReverse'))}</span><strong id="premiumRatioText">0.0%</strong></div>
+        <div><span data-i18n="calcResult">${escText(t('calcResult'))}</span><strong id="premiumFinalText">—</strong></div>
+        <div><span data-i18n="calcReverse">${escText(t('calcReverse'))}</span><strong id="premiumRatioText">—</strong></div>
       </div>
       <div class="premium-calc-note" data-i18n="calcFormula">${escText(t('calcFormula'))}</div>
     </section>`;
 
-  applyLanguage();
-
   const ratioInput = modal.querySelector('#premiumRatioInput');
   const finalInput = modal.querySelector('#premiumFinalInput');
+  const baseText = modal.querySelector('#premiumBaseText');
   const finalText = modal.querySelector('#premiumFinalText');
   const ratioText = modal.querySelector('#premiumRatioText');
-  const syncFromRatio = () => {
-    const ratio = Number(ratioInput.value || 0);
-    const final = Math.max(0, baseValue * (1 + ratio / 100));
-    finalInput.value = String(Math.round(final));
-    finalText.textContent = toDisplay(final);
-    ratioText.textContent = `${ratio.toFixed(1)}%`;
+  const status = modal.querySelector('#premiumFxStatus');
+  const statusLabel = status.querySelector('span');
+  const timestamp = status.querySelector('time');
+  const unit = modal.querySelector('[data-calc-unit]');
+  const buttons = modal.querySelectorAll('[data-calc-currency]');
+  const milliseconds = value => typeof value === 'number' ? value : Date.parse(value);
+  const money = amount => `${symbols[selected]}${amount.toFixed(2)}`;
+  const readNumber = input => {
+    if (!input.value.trim() || input.validity.badInput) return null;
+    const value = Number(input.value);
+    return Number.isFinite(value) ? value : null;
   };
-  const syncFromFinal = () => {
-    const final = Math.max(0, Number(finalInput.value || 0));
-    const ratio = baseValue > 0 ? ((final / baseValue) - 1) * 100 : 0;
-    ratioInput.value = ratio.toFixed(1);
-    finalText.textContent = toDisplay(final);
-    ratioText.textContent = `${ratio.toFixed(1)}%`;
+  const discardExpired = () => {
+    if (quote && !(milliseconds(quote.expiresAt) > Date.now())) {
+      quote = null;
+      clearTimeout(expiryTimer);
+      expiryTimer = null;
+    }
   };
-  const closePremiumCalculator = () => {
+  const currentBase = () => {
+    discardExpired();
+    if (!nominal) return null;
+    const amount = convertAmount(nominal.amount, nominal.currency, selected, quote);
+    return typeof amount === 'number' && Number.isFinite(amount) ? amount : null;
+  };
+  const renderStatus = amount => {
+    const local = nominal && selected === nominal.currency;
+    const fxState = !nominal ? 'unavailable' : local ? 'local' :
+      pending ? 'loading' : quote && amount !== null ? 'live' : 'unavailable';
+    const key = !nominal ? 'calcUnpriced' : {
+      local: 'calcFxLocal',
+      loading: 'calcFxLoading',
+      live: 'calcFxLive',
+      unavailable: 'calcFxUnavailable'
+    }[fxState];
+    status.dataset.fxState = fxState;
+    statusLabel.dataset.i18n = key;
+    statusLabel.textContent = t(key);
+    timestamp.hidden = fxState !== 'live';
+    if (fxState === 'live') {
+      const utc = new Date(milliseconds(quote.quotedAt)).toISOString();
+      timestamp.dateTime = utc;
+      timestamp.textContent = utc;
+    } else {
+      timestamp.removeAttribute('datetime');
+      timestamp.textContent = '';
+    }
+  };
+  const render = () => {
+    if (closed) return;
+    const amount = currentBase();
+    unit.textContent = selected;
+    buttons.forEach(button => {
+      const active = button.dataset.calcCurrency === selected;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    baseText.textContent = amount === null ? '—' : money(amount);
+    let final = null;
+    let ratio = null;
+    if (amount !== null) {
+      if (mode === 'ratio') {
+        ratio = readNumber(ratioInput);
+        if (ratio !== null) {
+          const calculated = Math.max(0, amount * (1 + ratio / 100));
+          if (Number.isFinite(calculated)) final = calculated;
+          else ratio = null;
+        }
+      } else {
+        final = readNumber(finalInput);
+        if (final !== null && amount !== 0) {
+          const calculated = (final / amount - 1) * 100;
+          if (Number.isFinite(calculated)) ratio = calculated;
+        }
+      }
+    }
+    if (mode === 'ratio') finalInput.value = final === null ? '' : final.toFixed(2);
+    else ratioInput.value = ratio === null ? '' : ratio.toFixed(1);
+    finalText.textContent = final === null ? '—' : money(final);
+    ratioText.textContent = ratio === null ? '—' : `${ratio.toFixed(1)}%`;
+    renderStatus(amount);
+  };
+  const cancelRequest = () => {
+    generation++;
+    clearTimeout(requestTimer);
+    requestTimer = null;
+    pending?.abort();
+    pending = null;
+  };
+  const armExpiry = () => {
+    clearTimeout(expiryTimer);
+    if (!quote || closed) return;
+    expiryTimer = setTimeout(() => {
+      expiryTimer = null;
+      discardExpired();
+      render();
+      if (quote) armExpiry();
+    }, Math.min(2147483647, Math.max(0, milliseconds(quote.expiresAt) - Date.now())));
+  };
+  const loadQuote = async () => {
+    const controller = new AbortController();
+    const requestGeneration = generation;
+    pending = controller;
+    requestTimer = setTimeout(() => controller.abort(), 9000);
+    render();
+    try {
+      const response = await fetch('/api/v1/exchange/rates/live', {
+        signal: controller.signal,
+        credentials: 'same-origin',
+        redirect: 'error',
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('Live quote unavailable');
+      const validated = validateLiveQuote(await response.json());
+      if (closed || generation !== requestGeneration || controller.signal.aborted) return;
+      quote = validated && milliseconds(validated.expiresAt) > Date.now() ? validated : null;
+    } catch {
+      if (closed || generation !== requestGeneration) return;
+      quote = null;
+    } finally {
+      if (!closed && generation === requestGeneration) {
+        clearTimeout(requestTimer);
+        requestTimer = null;
+        pending = null;
+        armExpiry();
+        render();
+      }
+    }
+  };
+  const selectCurrency = currency => {
+    if (currency === selected) return;
+    cancelRequest();
+    selected = currency;
+    const amount = currentBase();
+    render();
+    if (nominal && selected !== nominal.currency && amount === null) loadQuote();
+  };
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    cancelRequest();
+    clearTimeout(expiryTimer);
+    listeners.abort();
     modal.hidden = true;
     modal.replaceChildren();
+    if (modal._premiumCalcCleanup === cleanup) delete modal._premiumCalcCleanup;
   };
-  modal.onclick = (event) => {
-    event.stopPropagation();
+  modal._premiumCalcCleanup = cleanup;
+  const listen = (target, event, handler) => {
+    target.addEventListener(event, handler, { signal: listeners.signal });
   };
-  modal.querySelector('.premium-calc-close')?.addEventListener('click', (event) => {
-    event.preventDefault();
+  listen(modal, 'click', event => {
     event.stopPropagation();
-    closePremiumCalculator();
+    const close = event.target.closest('.premium-calc-close, .premium-calc-backdrop');
+    if (close) {
+      event.preventDefault();
+      cleanup();
+      return;
+    }
+    const button = event.target.closest('[data-calc-currency]');
+    if (button && modal.contains(button)) selectCurrency(button.dataset.calcCurrency);
   });
-  modal.querySelector('.premium-calc-card')?.addEventListener('click', (event) => event.stopPropagation());
-  ratioInput?.addEventListener('input', syncFromRatio);
-  finalInput?.addEventListener('input', syncFromFinal);
+  listen(ratioInput, 'input', () => {
+    mode = 'ratio';
+    render();
+  });
+  listen(finalInput, 'input', () => {
+    mode = 'amount';
+    render();
+  });
+  listen(document, 'keydown', event => {
+    if (event.key === 'Escape') cleanup();
+  });
+  const onLanguageChange = () => {
+    if (closed) return;
+    applyLanguage();
+    renderStatus(currentBase());
+  };
+  listen(window, 'languagechange', onLanguageChange);
+  listen(document, 'languagechange', onLanguageChange);
+  listen(document, 'languageChanged', onLanguageChange);
+  listen(document, 'language-changed', onLanguageChange);
+
+  applyLanguage();
+  render();
+  if (nominal && selected !== nominal.currency && currentBase() === null) loadQuote();
 }

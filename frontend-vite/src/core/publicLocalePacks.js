@@ -1182,3 +1182,71 @@ const SOLAR_LOCALE_PACKS = {
 for (const [locale, pack] of Object.entries(SOLAR_LOCALE_PACKS)) {
   Object.assign(PUBLIC_LOCALE_PACKS[locale], pack);
 }
+for (const [locale, pack] of Object.entries({
+  zh: {
+    calcCurrencyGroup: '计算币种',
+    calcFxLocal: '币种相同，无需换汇',
+    calcFxLoading: '正在获取最新汇率',
+    calcFxLive: '最新汇率截至',
+    calcFxUnavailable: '最新汇率暂不可用，跨币种计算已暂停',
+    calcUnpriced: '计费价格暂不可用'
+  },
+  en: {
+    calcCurrencyGroup: 'Calculation currency',
+    calcFxLocal: 'Same currency; no exchange required',
+    calcFxLoading: 'Fetching current exchange rate',
+    calcFxLive: 'Current exchange rate as of',
+    calcFxUnavailable: 'Fresh exchange rate unavailable; cross-currency calculations paused',
+    calcUnpriced: 'Billing price unavailable'
+  },
+  ja: {
+    calcCurrencyGroup: '計算通貨',
+    calcFxLocal: '同一通貨のため両替不要',
+    calcFxLoading: '最新の為替レートを取得中',
+    calcFxLive: '最新の為替レートの取得日時：',
+    calcFxUnavailable: '最新の為替レートを取得できないため、異なる通貨間の計算を一時停止中',
+    calcUnpriced: '請求単価を取得できません'
+  },
+  ko: {
+    calcCurrencyGroup: '계산 통화',
+    calcFxLocal: '동일 통화로 환전 불필요',
+    calcFxLoading: '최신 환율을 가져오는 중',
+    calcFxLive: '최신 환율 기준 시각:',
+    calcFxUnavailable: '최신 환율을 가져올 수 없어 다른 통화 간 계산이 일시 중지되었습니다',
+    calcUnpriced: '청구 단가를 확인할 수 없습니다'
+  },
+  es: {
+    calcCurrencyGroup: 'Moneda de cálculo',
+    calcFxLocal: 'Misma moneda; no se requiere conversión',
+    calcFxLoading: 'Obteniendo el tipo de cambio actual',
+    calcFxLive: 'Tipo de cambio actual a fecha de',
+    calcFxUnavailable: 'Tipo de cambio actualizado no disponible; cálculos entre monedas en pausa',
+    calcUnpriced: 'Precio de facturación no disponible'
+  },
+  fr: {
+    calcCurrencyGroup: 'Devise de calcul',
+    calcFxLocal: 'Même devise ; aucune conversion nécessaire',
+    calcFxLoading: 'Récupération du taux de change actuel',
+    calcFxLive: 'Taux de change actuel au',
+    calcFxUnavailable: 'Taux de change actualisé indisponible ; calculs entre devises suspendus',
+    calcUnpriced: 'Tarif de facturation indisponible'
+  },
+  de: {
+    calcCurrencyGroup: 'Berechnungswährung',
+    calcFxLocal: 'Gleiche Währung; kein Umtausch erforderlich',
+    calcFxLoading: 'Aktueller Wechselkurs wird abgerufen',
+    calcFxLive: 'Aktueller Wechselkurs, Stand:',
+    calcFxUnavailable: 'Aktueller Wechselkurs nicht verfügbar; währungsübergreifende Berechnungen pausiert',
+    calcUnpriced: 'Abrechnungspreis nicht verfügbar'
+  },
+  ru: {
+    calcCurrencyGroup: 'Валюта расчёта',
+    calcFxLocal: 'Одинаковая валюта; обмен не требуется',
+    calcFxLoading: 'Загрузка актуального курса',
+    calcFxLive: 'Актуальный курс по состоянию на',
+    calcFxUnavailable: 'Актуальный курс недоступен; расчёты между разными валютами приостановлены',
+    calcUnpriced: 'Расчётная цена недоступна'
+  }
+})) {
+  Object.assign(PUBLIC_LOCALE_PACKS[locale], pack);
+}
