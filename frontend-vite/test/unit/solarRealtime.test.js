@@ -234,7 +234,7 @@ describe('independent native time controls', () => {
         },
       });
     }
-    expect(onRate.mock.calls.map(([rate]) => rate)).toEqual([1, 60, 3600, 86400]);
+    expect(onRate.mock.calls.map(([rate]) => rate)).toEqual([1, 86400, 604800, 2592000]);
     expect(sceneClick).not.toHaveBeenCalled();
     controls.buttons[0].dispatch({
       type: 'keydown',

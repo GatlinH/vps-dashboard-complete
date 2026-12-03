@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { physicalToDisplay } from './solar/CoordinateMapper.js';
 import { loadPrecisionEphemerides } from './solar/PrecisionEphemeris.js';
-import { RealTimeClock } from './solar/RealTimeClock.js';
+import { RealTimeClock, TIME_PRESETS } from './solar/RealTimeClock.js';
 import { TimeControls } from './solar/TimeControls.js';
 import { advanceOrbitalBodies, hasGenericOrbitRing, updateEphemerisTargets } from './solar/SolarEphemerisRuntime.js';
 import { DustTailRenderer } from './solar/DustTailRenderer.js';
@@ -307,7 +307,7 @@ export class SolarSystem {
     const status = this.ephemerisStatus;
     const names = [...PLANET_TABLE.map((spec) => spec.name.toLowerCase()), 'moon', 'halley'];
     if (!sample || !Number.isFinite(sample.utcMs) || !Number.isFinite(sample.jdTdb)
-      || ![1, 60, 3600, 86400].includes(sample.rate) || (sample.rate === 1 && Math.abs(sample.utcMs - entryUtcMs) > 16.7)
+      || !TIME_PRESETS.some((preset) => preset.rate === sample.rate) || (sample.rate === 1 && Math.abs(sample.utcMs - entryUtcMs) > 16.7)
       || status.status !== 'ready' || status.error || status.lastAppliedJd !== sample.jdTdb
       || status.lastAppliedUtcMs !== sample.utcMs || !this.ephemerides?.isEpochReady(sample.jdTdb)
       || Object.keys(this.ephemerisTargets).length !== 10) return null;
@@ -700,6 +700,8 @@ export class SolarSystem {
 
   _buildTimeControls() {
     this.timeControls = new TimeControls(this.container, (rate) => {
+      this.ephemerisStatus.playbackReason = null;
+      this._acceleratedWaitSince = null;
       this.realTimeClock.setRate(rate);
       if (rate === 1) this.dustTailManager?.notifyTimeDiscontinuity();
       this._advanceBodies(0);
@@ -708,19 +710,59 @@ export class SolarSystem {
   }
 
   _requestEphemerisEpoch(jd) {
-    const key = this.ephemerides.getEpochKey(jd);
+    const provider = this.ephemerides;
+    const key = provider.getEpochKey(jd);
     if (this._pendingEpoch?.key === key) return;
     const requestId = ++this._epochRequestId;
+    const rate = this.realTimeClock.rate;
     this._pendingEpoch = { key, requestId };
-    this.ephemerides.ensureEpoch(jd).then(() => {
-      if (this.disposed || requestId !== this._epochRequestId) return;
+    const lookahead = this._lookahead;
+    const promise = lookahead?.provider === provider && lookahead.key === key && lookahead.pending
+      ? lookahead.promise : provider.ensureEpoch(jd);
+    promise.then(() => {
+      if (this.disposed || provider !== this.ephemerides || requestId !== this._epochRequestId) return;
+      const current = this.realTimeClock.sample();
+      if (rate > 1 && (current.rate !== rate || provider.getEpochKey(current.jdTdb) !== key)) return;
       this._pendingEpoch = null;
       this.ephemerisStatus.error = null;
     }).catch((error) => {
-      if (this.disposed || requestId !== this._epochRequestId) return;
+      if (this.disposed || provider !== this.ephemerides || requestId !== this._epochRequestId) return;
+      if (rate > 1) {
+        const current = this.realTimeClock.sample();
+        if (current.rate !== rate || provider.getEpochKey(current.jdTdb) !== key) return;
+        this._returnToRealtime(`加速已停止 / current epoch failed: ${error.message || error}`);
+        this._advanceBodies(0);
+        return;
+      }
       this.ephemerisStatus.status = 'error';
       this.ephemerisStatus.error = error instanceof Error ? error.message : String(error);
     });
+  }
+
+  _returnToRealtime(reason) {
+    this.realTimeClock.setRate(1);
+    ++this._epochRequestId;
+    this._pendingEpoch = null;
+    this._acceleratedWaitSince = null;
+    this.ephemerisStatus.error = null;
+    this.ephemerisStatus.playbackReason = `${reason} · 已回到现实 1×`;
+    this.dustTailManager?.notifyTimeDiscontinuity();
+  }
+
+  _prefetchEphemerisEpoch(sample) {
+    const provider = this.ephemerides;
+    if (sample.rate === 1 || !provider?.range || !provider.getEpochKey || !provider.ensureEpoch || this._lookahead?.pending) return;
+    const jd = Math.min(provider.range[1], sample.jdTdb + Math.min(60, sample.rate * 2 / 86400));
+    const key = provider.getEpochKey(jd);
+    if (key === provider.getEpochKey(sample.jdTdb) || key === this._pendingEpoch?.key || (this._lookahead?.provider === provider && this._lookahead.key === key) || provider.isEpochReady(jd)) return;
+    const lookahead = { provider, key, pending: true, promise: null };
+    this._lookahead = lookahead;
+    try { lookahead.promise = Promise.resolve(provider.ensureEpoch(jd)); }
+    catch (error) { lookahead.promise = Promise.reject(error); }
+    const settled = () => {
+      if (!this.disposed && this._lookahead === lookahead) lookahead.pending = false;
+    };
+    lookahead.promise.then(settled, settled);
   }
 
   // Single wiring point for the Finson–Probstein dust tail. Only runs after a
@@ -1365,6 +1407,21 @@ export class SolarSystem {
   // All ephemeris targets share one clock; body spins advance independently.
   _advanceBodies(dt) {
     this.timeSample = this.realTimeClock.sample();
+    if (this.timeSample.rate > 1 && this.ephemerides) {
+      const jd = this.timeSample.jdTdb;
+      const range = this.ephemerides.range;
+      let reason = range && (jd < range[0] || jd > range[1]) ? '加速已停止 / out of range 星历范围' : null;
+      if (!reason && !this.ephemerides.isEpochReady(jd)) {
+        const now = this.realTimeClock.monotonicNow();
+        this._acceleratedWaitSince ??= now;
+        if (now - this._acceleratedWaitSince >= 3000) reason = '加速已停止 / loading timeout 加载超时';
+      } else this._acceleratedWaitSince = null;
+      if (reason) {
+        this._returnToRealtime(reason);
+        this.timeSample = this.realTimeClock.sample();
+      }
+    } else this._acceleratedWaitSince = null;
+    this._requestedTimeSample = this.timeSample;
     this.simulationTime = this.timeSample.jdTdb;
     advanceOrbitalBodies(this.bodies, dt, this.earthCloudMesh);
 
@@ -1374,6 +1431,10 @@ export class SolarSystem {
     if (this.ephemerides && !ready) {
       this.ephemerisStatus.status = this.ephemerisStatus.error ? 'error' : 'loading';
       this._requestEphemerisEpoch(this.simulationTime);
+      if (this.timeSample.rate > 1 && this.ephemerisStatus.lastAppliedJd !== null) {
+        this.timeSample = { ...this.timeSample, jdTdb: this.ephemerisStatus.lastAppliedJd, utcMs: this.ephemerisStatus.lastAppliedUtcMs };
+        this.simulationTime = this.timeSample.jdTdb;
+      }
     }
     if (ready) {
       ++this._epochRequestId;
@@ -1406,6 +1467,7 @@ export class SolarSystem {
         this.ephemerisStatus.lastAppliedJd = this.simulationTime;
         this.ephemerisStatus.lastAppliedUtcMs = this.timeSample.utcMs;
         if (previousJd !== null && Math.abs(previousJd - this.simulationTime) > 1 / 24) this.dustTailManager?.notifyTimeDiscontinuity(this.simulationTime);
+        this._prefetchEphemerisEpoch(this.timeSample);
       }
     }
     this.timeControls?.update(this.timeSample, this.ephemerisStatus);

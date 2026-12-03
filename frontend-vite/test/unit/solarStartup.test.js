@@ -370,7 +370,7 @@ describe('atomic production startup', () => {
     expect(fixture.solar.canvas.style.visibility).toBe('');
   });
 
-  it.each([1, 60, 3600, 86400])(
+  it.each([1, 86400, 604800, 2592000])(
     'publishes only a successful current Sun frame with ten applied real targets at %ix',
     async (rate) => {
       const fixture = start();

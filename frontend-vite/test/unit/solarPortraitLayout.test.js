@@ -202,7 +202,7 @@ describe('TimeControls behavior with an external DOM boundary', () => {
       (child) => child.attributes.get('role') === 'toolbar',
     );
     toolbar.children.find((child) => child.dataset.action === 'return-realtime').dispatch('click');
-    expect(onRate.mock.calls).toEqual([[1], [60], [3600], [86400], [1]]);
+    expect(onRate.mock.calls).toEqual([[1], [86400], [604800], [2592000], [1]]);
     expect(controls.source.tagName).toBe('details');
     expect(controls.source.children[0].tagName).toBe('summary');
     expect(controls.source.children[0].textContent).toBe('数据来源 / 中心 / 时间假设');
@@ -228,7 +228,7 @@ describe('TimeControls behavior with an external DOM boundary', () => {
   it('retains status/rate updates and removes only its own nav on disposal', () => {
     const unrelated = container.appendChild(new ControlElement('div'));
     controls.update(
-      { utcMs: 0, rate: 60, jdTdb: 2451545, mode: 'manual' },
+      { utcMs: 0, rate: 86400, jdTdb: 2451545, mode: 'manual' },
       { status: 'ready', lastAppliedJd: 2451545, lastAppliedUtcMs: 0 },
     );
     expect(controls.time.textContent).toBe('2451545.000000000 JD TDB (LSK extrapolated) ');
