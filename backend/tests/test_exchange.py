@@ -1,5 +1,5 @@
 """汇率 API 测试"""
-from datetime import date
+from datetime import datetime
 from unittest.mock import patch, MagicMock
 from services import frankfurter_daily as daily
 
@@ -21,8 +21,9 @@ def _daily_response():
 
 
 def test_get_rates_success(client):
-    with patch.object(daily, '_today', return_value=date(2026, 12, 4)), \
+    with patch.object(daily, '_now', return_value=datetime(2026, 12, 4, 8, tzinfo=daily.LOCAL_ZONE)), \
          patch('requests.get', return_value=_daily_response()):
+        daily.refresh_daily_reference()
         response = client.get('/api/v1/exchange/rates?base=CNY')
     assert response.status_code == 200
     data = response.get_json()
@@ -34,8 +35,9 @@ def test_get_rates_success(client):
 
 
 def test_get_rates_cache_hit(client):
-    with patch.object(daily, '_today', return_value=date(2026, 12, 4)), \
+    with patch.object(daily, '_now', return_value=datetime(2026, 12, 4, 8, tzinfo=daily.LOCAL_ZONE)), \
          patch('requests.get', return_value=_daily_response()) as transport:
+        daily.refresh_daily_reference()
         client.get('/api/v1/exchange/rates?base=CNY')
         response = client.get('/api/v1/exchange/rates?base=EUR')
     assert response.get_json()['from_cache'] is True

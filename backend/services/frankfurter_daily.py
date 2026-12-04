@@ -1,6 +1,7 @@
 """Public daily references, with a cross-worker, cross-base Redis attempt guard."""
 
 import json
+import logging
 import math
 from datetime import date, datetime, timedelta, timezone
 
@@ -18,10 +19,15 @@ CACHE = 'vps:exchange:daily:frankfurter:v2:latest'
 GUARD = 'vps:exchange:daily:frankfurter:v2:attempt:'
 TTL = 9 * 86400
 LOCAL_ZONE = timezone(timedelta(hours=8))
+log = logging.getLogger(__name__)
+
+
+def _now():
+    return datetime.now(LOCAL_ZONE)
 
 
 def _today():
-    return datetime.now(LOCAL_ZONE).date()
+    return _now().astimezone(LOCAL_ZONE).date()
 
 
 def _day(value):
@@ -124,15 +130,16 @@ def _response(payload, status=200):
     return response
 
 
-def _render(snapshot, base, today, from_cache):
+def _render(snapshot, base, now):
+    due_day = now.date() - timedelta(days=now.hour < 8)
     return _response({
         'kind': 'daily_reference', 'provider': 'frankfurter', 'base': base,
         'rates': {quote: value / snapshot['rates'][base]
                   for quote, value in snapshot['rates'].items()},
         'rate_date': snapshot['rate_date'],
         'time_last_update': snapshot['rate_date'],
-        'from_cache': from_cache,
-        'stale': snapshot['fetched_day'] != today.isoformat(),
+        'from_cache': True,
+        'stale': snapshot['fetched_day'] < due_day.isoformat(),
     })
 
 
@@ -142,30 +149,39 @@ def daily_rates_response():
     base = request.args.get('base', 'CNY').upper()
     if base not in CURRENCIES:
         return _response({'error': 'invalid_fx_base'}, 400)
-    today = _today()
-    previous = None
+    now = _now().astimezone(LOCAL_ZONE)
+    try:
+        snapshot = _cached(extensions.redis_client, now.date())
+        if snapshot:
+            return _render(snapshot, base, now)
+    except Exception:
+        pass
+    return _response({'error': 'fx_reference_unavailable'}, 503)
+
+
+def refresh_daily_reference():
+    """Attempt one daily publication, only from the scheduled Beijing slot."""
+    now = _now().astimezone(LOCAL_ZONE)
+    if now.hour != 8 or now.minute != 0:
+        return
+    today = now.date()
     try:
         cache = extensions.redis_client
         previous = _cached(cache, today)
         if previous and previous['fetched_day'] == today.isoformat():
-            return _render(previous, base, today, True)
-        acquired = cache.set(GUARD + today.isoformat(), 'attempted', nx=True, ex=TTL)
-        if acquired:
-            response = requests.get(
-                URL, params={'base': 'USD', 'quotes': ','.join(QUOTES), 'providers': 'ECB'},
-                timeout=(2, 5), allow_redirects=False,
-            )
-            try:
-                if response.status_code != 200:
-                    raise ValueError('upstream unavailable')
-                snapshot = _snapshot(response.json(), today)
-            finally:
-                response.close()
-            snapshot, from_cache = _publish(cache, snapshot)
-            return _render(snapshot, base, _today(), from_cache)
-        previous = _cached(cache, today)
+            return
+        if not cache.set(GUARD + today.isoformat(), 'attempted', nx=True, ex=TTL):
+            return
+        response = requests.get(
+            URL, params={'base': 'USD', 'quotes': ','.join(QUOTES), 'providers': 'ECB'},
+            timeout=(2, 5), allow_redirects=False,
+        )
+        try:
+            if response.status_code != 200:
+                raise ValueError('upstream unavailable')
+            snapshot = _snapshot(response.json(), today)
+        finally:
+            response.close()
+        _publish(cache, snapshot)
     except Exception:
-        pass
-    if previous:
-        return _render(previous, base, today, True)
-    return _response({'error': 'fx_reference_unavailable'}, 503)
+        log.warning('Frankfurter daily reference refresh failed')
