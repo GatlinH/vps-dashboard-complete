@@ -175,7 +175,7 @@ html:has(#pageRoot[data-theme-style='lcars']) .display-main,
   overflow: visible;
 }
 
-#pageRoot[data-theme-style='lcars'] button,
+#pageRoot[data-theme-style='lcars'] button:where(:not(.overview-calculator-coin)),
 #pageRoot[data-theme-style='lcars'] select,
 #pageRoot[data-theme-style='lcars'] .public-overview-back {
   box-sizing: border-box;
@@ -191,7 +191,7 @@ html:has(#pageRoot[data-theme-style='lcars']) .display-main,
   text-shadow: none;
 }
 
-#pageRoot[data-theme-style='lcars'] button:hover,
+#pageRoot[data-theme-style='lcars'] button:where(:not(.overview-calculator-coin)):hover,
 #pageRoot[data-theme-style='lcars'] button[aria-pressed='true'],
 #pageRoot[data-theme-style='lcars'] .overview-group-tab.is-active,
 #pageRoot[data-theme-style='lcars'] .currency-btn.active {

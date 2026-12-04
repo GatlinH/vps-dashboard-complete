@@ -7,6 +7,7 @@ import { build } from 'vite';
 import { beforeAll, expect, it } from 'vitest';
 
 const marker = "#pageRoot[data-theme-style='lcars']";
+const ordinaryButton = 'button:where(:not(.overview-calculator-coin))';
 const css = () =>
   postcss.parse(
     readFileSync(new URL('../../src/styles/overview-lcars.css', import.meta.url), 'utf8'),
@@ -372,7 +373,7 @@ it('keeps standard AND prefixed material branches in the actual Vite-minified CS
     '.overview-summary-card',
     '.public-overview-card.is-v2-card',
     '.overview-ping',
-    'button',
+    ordinaryButton,
     'select',
   ]) {
     for (const property of ['backdrop-filter', '-webkit-backdrop-filter']) {
@@ -444,7 +445,7 @@ it('isolates the old 34px mobile important geometry; restoring either overview b
     });
     expect(found).toEqual(mobileControlSelectors);
   }
-  for (const target of ['button', 'select']) {
+  for (const target of [ordinaryButton, 'select']) {
     expect(
       scopedDeclarations(compiledCss, target, 'min-height').map((entry) => entry.value),
     ).toEqual(['36px']);
@@ -606,7 +607,7 @@ it('uses symmetric inert brackets, tabular cyan data and native focus without cl
         'var(--hud-text-glow)',
       );
     }
-    for (const target of ['button', 'select', '.overview-summary-details > summary']) {
+    for (const target of [ordinaryButton, 'select', '.overview-summary-details > summary']) {
       for (const property of ['min-height', 'min-width']) {
         expect(scopedDeclarations(root, target, property).map((entry) => entry.value)).toEqual([
           '36px',

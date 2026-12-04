@@ -169,3 +169,122 @@ it('preserves mobile summary columns, final full-width cards and single-column n
   expect(spans[0].parent.selector).toContain('[data-overview-summary="expiry"]');
   expect(spans[0].value).toBe('span 2');
 });
+
+it('gives the owned v2 title group normal-priority logical clearance from the frame', () => {
+  const rules = [];
+  main.walkRules((rule) => {
+    if (
+      rule.selector === '.public-overview-page .is-v2-card .public-overview-head > div:first-child'
+    )
+      rules.push(rule);
+  });
+  expect(rules).toHaveLength(1);
+  const padding = [];
+  rules[0].walkDecls('padding-inline-start', (declaration) =>
+    padding.push({ value: declaration.value, important: Boolean(declaration.important) }),
+  );
+  expect(padding).toEqual([{ value: '24px', important: false }]);
+});
+
+it('removes only scoped coin face outlines while retaining gradients and keyboard focus', () => {
+  const declarationsFor = (selector) => {
+    const rules = [];
+    main.walkRules((rule) => {
+      if (rule.selector === selector) rules.push(rule);
+    });
+    expect(rules).toHaveLength(1);
+    const declarations = {};
+    rules[0].walkDecls((declaration) => {
+      expect(declaration.important).toBeFalsy();
+      declarations[declaration.prop] = declaration.value;
+    });
+    return declarations;
+  };
+  const face = declarationsFor('.public-overview-actions > .overview-calculator-coin > span');
+  expect.soft(face.border).toBe('0');
+  expect.soft(face['box-shadow']).toBe('none');
+  expect(face.background).toBe('linear-gradient(145deg,#47371f,#211b13)');
+  expect(face.width).toBe('30px');
+  expect(face.height).toBe('30px');
+  expect(face['border-radius']).toBe('50%');
+  const hover = declarationsFor(
+    '.public-overview-actions > .overview-calculator-coin:hover > span',
+  );
+  expect.soft(Object.keys(hover).filter((property) => /^border(?:-|$)/.test(property))).toEqual([]);
+  expect(hover.background).toBe('linear-gradient(145deg,#594427,#302418)');
+  const focus = declarationsFor(
+    '.public-overview-actions > .overview-calculator-coin:focus-visible',
+  );
+  expect(focus.outline).toBe('2px solid #b58a43');
+  expect(focus['outline-offset']).toBe('2px');
+  const button = declarationsFor(
+    '.public-overview-page .is-v2-card .public-overview-actions > .public-money-btn.overview-calculator-coin',
+  );
+  expect(button.width).toBe('44px');
+  expect(button.height).toBe('44px');
+  expect(button['min-width']).toBe('44px');
+});
+
+it('excludes only the private coin from ordinary LCARS rest and hover rules, retaining focus', () => {
+  const lcars = postcss.parse(
+    readFileSync(new URL('../../src/styles/overview-lcars.css', import.meta.url), 'utf8'),
+  );
+  const scope = "#pageRoot[data-theme-style='lcars']";
+  const actualRule = (branch) => {
+    const rules = [];
+    lcars.walkRules((rule) => {
+      if (rule.selectors.includes(`${scope} ${branch}`)) rules.push(rule);
+    });
+    expect(rules).toHaveLength(1);
+    return rules[0];
+  };
+  const declarations = (rule) =>
+    rule.nodes.map((declaration) => {
+      expect(declaration.type).toBe('decl');
+      expect(declaration.important).toBeFalsy();
+      return [declaration.prop, declaration.value];
+    });
+  const rest = actualRule('select');
+  const hover = actualRule("button[aria-pressed='true']");
+  expect
+    .soft(rest.selectors)
+    .toEqual([
+      `${scope} button:where(:not(.overview-calculator-coin))`,
+      `${scope} select`,
+      `${scope} .public-overview-back`,
+    ]);
+  expect
+    .soft(hover.selectors)
+    .toEqual([
+      `${scope} button:where(:not(.overview-calculator-coin)):hover`,
+      `${scope} button[aria-pressed='true']`,
+      `${scope} .overview-group-tab.is-active`,
+      `${scope} .currency-btn.active`,
+    ]);
+  expect(declarations(rest)).toEqual([
+    ['box-sizing', 'border-box'],
+    ['min-width', '36px'],
+    ['min-height', '36px'],
+    ['background', 'var(--hud-panel)'],
+    ['color', 'var(--hud-text-primary)'],
+    ['border', '1px solid var(--hud-border)'],
+    ['border-radius', '4px'],
+    ['box-shadow', 'none'],
+    ['-webkit-backdrop-filter', 'none'],
+    ['backdrop-filter', 'none'],
+    ['text-shadow', 'none'],
+  ]);
+  expect(declarations(hover)).toEqual([
+    ['background', 'var(--hud-active)'],
+    ['border-color', 'var(--hud-decor)'],
+    ['color', 'var(--hud-cyan-primary)'],
+    ['box-shadow', 'none'],
+    ['transform', 'none'],
+  ]);
+  const focus = actualRule(':focus-visible');
+  expect(focus.selectors).toEqual([`${scope} :focus-visible`]);
+  expect(declarations(focus)).toEqual([
+    ['outline', '2px solid var(--hud-focus)'],
+    ['outline-offset', '2px'],
+  ]);
+});
