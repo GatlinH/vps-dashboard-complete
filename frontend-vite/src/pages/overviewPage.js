@@ -260,7 +260,7 @@ export function renderOverviewNodeCard(s) {
     <article class="public-overview-card is-v2-card status-${statusCls}${master ? ' is-master' : ''}" data-id="${safeId}" data-group-key="${escText(group.id || `name:${group.name}`)}" role="link" tabindex="0" aria-label="${safeDisplayName}"${groupStyle}>
       <div class="public-overview-head">
         <div><span class="public-overview-flag">${safeFlag}</span><strong>${safeDisplayName}</strong>${master ? `<em class="overview-master-badge">${escText(t('overviewMaster'))}</em>` : ''}</div>
-        <div class="public-overview-actions"><button class="public-money-btn" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} ${escText(t('calculator'))}">${escText(t('calculator'))}</button><span class="public-overview-status is-${statusCls}">${s.status ? escText(t(statusCls)) : '—'}</span></div>
+        <div class="public-overview-actions"><button class="public-money-btn overview-calculator-coin" type="button" data-overview-interactive data-id="${safeId}" data-base="${baseValue}" data-name="${safeDisplayName}" aria-label="${safeDisplayName} ${escText(t('calculator'))}"><span aria-hidden="true">¥</span></button><span class="public-overview-status is-${statusCls}">${s.status ? escText(t(statusCls)) : '—'}</span></div>
       </div>
       <div class="public-overview-meta"><span class="overview-group-chip">${escText(group.name)}</span> · ${safeProvider} · ${safeLocation}</div>
       <div class="overview-hostname">${escText(t('overviewHostname'))} <span data-overview-field="hostname">${escText(raw.hostname ? s.hostname : '—')}</span></div>
@@ -494,8 +494,8 @@ function openPremiumCalculator({ id, name, base }) {
       <div class="premium-calc-kicker" data-i18n="calcCaption">${escText(t('calcCaption'))}</div>
       <h2 data-i18n="calcTitle">${escText(t('calcTitle'))}</h2>
       <p class="premium-calc-node">${escText(name || t('unknownNode'))}</p>
-      <div class="premium-calc-currencies" role="group" data-i18n-aria="calcCurrencyGroup" aria-label="${escText(t('calcCurrencyGroup'))}">
-        ${currencies.map(currency => `<button type="button" class="premium-calc-coin${currency === selected ? ' active' : ''}" data-calc-currency="${currency}" aria-pressed="${currency === selected}"><span class="premium-calc-coin-symbol" aria-hidden="true">${symbols[currency]}</span><span class="premium-calc-coin-code">${currency}</span></button>`).join('')}
+      <div class="currency-switch premium-calc-currencies" role="group" data-i18n-aria="calcCurrencyGroup" aria-label="${escText(t('calcCurrencyGroup'))}">
+        ${currencies.map(currency => `<button type="button" class="currency-btn${currency === selected ? ' active' : ''}" data-calc-currency="${currency}" aria-pressed="${currency === selected}">${currency}</button>`).join('')}
       </div>
       <div id="premiumFxStatus" role="status" aria-live="polite" data-fx-state="local"><span data-i18n="calcFxLocal">${escText(t('calcFxLocal'))}</span> <time hidden></time></div>
       <div class="premium-calc-base"><span data-i18n="calcBase">${escText(t('calcBase'))}</span><strong id="premiumBaseText">—</strong></div>

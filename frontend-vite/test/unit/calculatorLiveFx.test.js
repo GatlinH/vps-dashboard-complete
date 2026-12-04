@@ -6,12 +6,14 @@ const calculatorFxUrl = new URL('../../src/utils/calculatorFx.js', import.meta.u
 const nowMs = Date.parse('2026-12-03T00:00:00.000Z');
 
 describe('premium calculator daily-reference regression', () => {
-  it('opens in local CNY with private native coin controls, independent of global currency', () => {
+  it('opens in local CNY with plain native currency controls, independent of global currency', () => {
     const source = readFileSync(overviewUrl, 'utf8').split('function openPremiumCalculator(')[1];
     expect(source).toContain("let selected = 'CNY'");
-    expect(source).toContain('premium-calc-coin');
-    expect(source).toContain('${symbols[currency]}');
-    expect(source).not.toContain('currency-switch premium-calc-currencies');
+    expect(source).toContain("const currencies = ['CNY', 'USD', 'EUR']");
+    expect(source).toContain('currency-switch premium-calc-currencies');
+    expect(source).toContain("class=\"currency-btn${currency === selected ? ' active' : ''}\"");
+    expect(source).toContain('aria-pressed="${currency === selected}">${currency}</button>');
+    expect(source).not.toContain('premium-calc-coin');
   });
   it('emits currency controls and FX status without reconverting inverse input', () => {
     const source = readFileSync(overviewUrl, 'utf8');

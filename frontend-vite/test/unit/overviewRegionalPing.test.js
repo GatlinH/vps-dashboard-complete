@@ -351,6 +351,39 @@ describe('overview production metadata and rendering', () => {
       expect(actual).toContain(observed);
   });
 
+  it('decorates only the priced card header calculator and preserves its native name and residual amount', () => {
+    const html = page.renderOverviewNodeCard(
+      display.normalizeServer({
+        id: 9,
+        name: '<节点 & "金">',
+        status: 'online',
+        price: 120,
+        period: 'monthly',
+        expiry: '2026-12-07T08:00:00Z',
+      }),
+    );
+    const opener = html.match(
+      /<div class="public-overview-actions">(<button\b[^>]*>[\s\S]*?<\/button>)/,
+    )?.[1];
+    const residual = html.match(
+      /<button class="public-money-btn overview-residual-btn"[^>]*>[\s\S]*?<\/button>/,
+    )?.[0];
+    expect(opener).toContain('class="public-money-btn overview-calculator-coin"');
+    expect(opener).toContain('type="button"');
+    expect(opener).toContain('data-overview-interactive');
+    expect(opener).toContain('data-id="9" data-base="120"');
+    expect(opener).toContain('data-name="&lt;节点 &amp; &quot;金&quot;&gt;"');
+    expect(opener).toContain('aria-label="&lt;节点 &amp; &quot;金&quot;&gt; 计算器"');
+    expect(opener).toMatch(/<span aria-hidden="true">¥<\/span><\/button>$/);
+    expect(opener).not.toContain('aria-pressed');
+    expect(residual).not.toContain('overview-calculator-coin');
+    expect(residual).toContain('data-id="9" data-base="120"');
+    expect(residual).toContain('aria-label="&lt;节点 &amp; &quot;金&quot;&gt; 剩余价值 计算器"');
+    expect(residual).toMatch(/>¥120<\/button>$/);
+    expect(html).toContain('public-overview-status is-online">在线</span>');
+    expect(html.match(/overview-calculator-coin/g)).toHaveLength(1);
+  });
+
   it('preserves bounded calculator localization, escaping and close hooks', () => {
     const source = readFileSync(
       new URL('../../src/pages/overviewPage.js', import.meta.url),

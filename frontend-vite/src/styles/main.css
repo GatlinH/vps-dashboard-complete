@@ -3428,7 +3428,7 @@ html[data-theme="light"]:has(.public-overview-page):where(:not(:has(#pageRoot[da
   border-color:rgba(66,92,124,.28) !important;
   box-shadow:0 28px 90px rgba(18,24,32,.34), inset 0 1px 0 rgba(255,255,255,.78) !important;
 }
-html[data-theme="light"]:has(.public-overview-page):where(:not(:has(#pageRoot[data-theme-style="lcars"]))) .premium-calc-card :not(.premium-calc-coin, .premium-calc-coin *),
+html[data-theme="light"]:has(.public-overview-page):where(:not(:has(#pageRoot[data-theme-style="lcars"]))) .premium-calc-card *,
 html[data-theme="light"]:has(.public-overview-page):where(:not(:has(#pageRoot[data-theme-style="lcars"]))) .premium-calc-base strong,
 html[data-theme="light"]:has(.public-overview-page):where(:not(:has(#pageRoot[data-theme-style="lcars"]))) .premium-calc-result strong{
   color:#172333 !important;
@@ -5804,52 +5804,52 @@ html body .display-shell main.display-main #pageRoot .detail-page-shell.starship
   display:flex;
   flex-wrap:nowrap;
   align-items:center;
-  justify-content:space-evenly;
-  gap:12px;
-  padding:8px;
-  box-sizing:border-box;
+  gap:4px;
   min-width:0;
   max-width:100%;
 }
-#premiumCalcModal .premium-calc-currencies .premium-calc-coin {
+#premiumCalcModal .premium-calc-currencies .currency-btn {
+  flex:1 1 0;
+  min-width:0;
+  padding:6px 4px;
+  white-space:nowrap;
+}
+.public-overview-page .is-v2-card .public-overview-actions > .public-money-btn.overview-calculator-coin {
   display:inline-flex;
-  flex:0 0 60px;
-  flex-direction:column;
+  flex:0 0 44px;
   align-items:center;
   justify-content:center;
-  gap:2px;
-  width:60px;
-  height:60px;
+  width:44px;
+  height:44px;
   min-width:44px;
-  min-height:44px;
+  padding:7px;
   box-sizing:border-box;
-  padding:4px;
-  border:2px solid #9b783c;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  box-shadow:none;
+  cursor:pointer;
+}
+.public-overview-actions > .overview-calculator-coin > span {
+  display:inline-flex;
+  flex:0 0 30px;
+  align-items:center;
+  justify-content:center;
+  width:30px;
+  height:30px;
+  box-sizing:border-box;
+  border:1px solid #b58a43;
   border-radius:50%;
   background:linear-gradient(145deg,#47371f,#211b13);
   color:#f7e3b1;
-  box-shadow:inset 0 0 0 2px #211b13,inset 0 0 0 3px #806338,inset 0 3px 7px #0008;
-  font:600 12px/1.15 var(--mono,"JetBrains Mono",monospace);
-  text-align:center;
-  white-space:nowrap;
-  cursor:pointer;
+  box-shadow:inset 0 0 0 1px #211b13,inset 0 0 0 2px #806338,inset 0 3px 5px #0008;
+  font:800 19px/1 var(--mono,"JetBrains Mono",monospace);
 }
-#premiumCalcModal .premium-calc-currencies .premium-calc-coin[aria-pressed="true"] {
-  border:3px double #f9dc96;
-  background:linear-gradient(145deg,#f6d990,#c99b4d);
-  color:#261c0d;
-  font-weight:900;
-  box-shadow:inset 0 0 0 2px #765624,inset 0 3px 6px #fff5;
+.public-overview-actions > .overview-calculator-coin:hover > span {
+  border-color:#f9dc96;
+  background:linear-gradient(145deg,#594427,#302418);
 }
-#premiumCalcModal .premium-calc-currencies .premium-calc-coin:focus-visible {
-  outline:3px solid #fff;
-  outline-offset:3px;
-  box-shadow:0 0 0 7px #114f78,inset 0 0 0 2px #806338;
-}
-#premiumCalcModal .premium-calc-currencies .premium-calc-coin-symbol {
-  font-size:21px;
-  line-height:1;
-}
-#premiumCalcModal .premium-calc-currencies .premium-calc-coin-code {
-  font-weight:inherit;
+.public-overview-actions > .overview-calculator-coin:focus-visible {
+  outline:2px solid #b58a43;
+  outline-offset:2px;
 }
