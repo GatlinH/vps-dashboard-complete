@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { physicalToDisplay } from './solar/CoordinateMapper.js';
 import { loadPrecisionEphemerides } from './solar/PrecisionEphemeris.js';
-import { RealTimeClock } from './solar/RealTimeClock.js';
+import { RealTimeClock, TIME_PRESETS } from './solar/RealTimeClock.js';
 import { TimeControls } from './solar/TimeControls.js';
 import { advanceOrbitalBodies, hasGenericOrbitRing, updateEphemerisTargets } from './solar/SolarEphemerisRuntime.js';
 import { DustTailRenderer } from './solar/DustTailRenderer.js';
@@ -12,7 +12,7 @@ import { TEXTURE_MANIFEST_URL, fetchTextureManifest, remapRingToPolarUv, resolve
 let startupMountId = 0;
 
 // Solar system widget: real orbital revolution, keyboard-reachable bodies,
-// a single rAF loop that also drives the camera approach tween.
+// a single rAF loop and direct Earth navigation.
 
 const MOBILE_QUERY = '(max-width: 720px), (max-height: 500px) and (pointer: coarse) and (hover: none)';
 const HOME_FOV = 52;
@@ -307,7 +307,7 @@ export class SolarSystem {
     const status = this.ephemerisStatus;
     const names = [...PLANET_TABLE.map((spec) => spec.name.toLowerCase()), 'moon', 'halley'];
     if (!sample || !Number.isFinite(sample.utcMs) || !Number.isFinite(sample.jdTdb)
-      || ![1, 60, 3600, 86400].includes(sample.rate) || (sample.rate === 1 && Math.abs(sample.utcMs - entryUtcMs) > 16.7)
+      || !TIME_PRESETS.some((preset) => preset.rate === sample.rate) || (sample.rate === 1 && Math.abs(sample.utcMs - entryUtcMs) > 16.7)
       || status.status !== 'ready' || status.error || status.lastAppliedJd !== sample.jdTdb
       || status.lastAppliedUtcMs !== sample.utcMs || !this.ephemerides?.isEpochReady(sample.jdTdb)
       || Object.keys(this.ephemerisTargets).length !== 10) return null;
@@ -351,6 +351,7 @@ export class SolarSystem {
     this._startupGate(true);
     startup.node?.remove();
     clearTimeout(startup.timer);
+    void this._recoverEarthSurface(startup).catch(() => {});
   }
 
   _startupRetry() {
@@ -391,6 +392,7 @@ export class SolarSystem {
   _startupDispose() {
     const startup = this._startup;
     if (!startup || !startup.active) return;
+    this._earthSurfaceController?.abort();
     for (const name of Object.keys(startup.slots)) this._startupFallback(startup, name, 'destroyed before load');
     this._startupBackground(startup, null, 'destroyed before load');
     startup.active = false;
@@ -413,6 +415,150 @@ export class SolarSystem {
   // Async, best-effort upgrade path. Any failure (manifest, single file,
   // disposal mid-flight) leaves the procedural textures untouched: the scene
   // must never regress to an unlit or blank body because the network blinked.
+  async _recoverEarthSurface(startup) {
+    if (!this._startupCurrent(startup) || startup.phase !== 'FIRST_VISIBLE' ||
+        this._earthSurfaceRecoveryOwner === startup) return;
+    const override = this.options?.earthSurfaceTextureLoader;
+    if (typeof override !== 'function' && typeof Image === 'undefined') return;
+
+    const scene = this.scene;
+    const slots = startup.slots;
+    const getSlot = name => slots instanceof Map ? slots.get(name) : slots?.[name];
+    const jobs = ['earth', 'earth_clouds'].flatMap(name => {
+      const slot = getSlot(name);
+      const target = this._resolveTextureTarget(name);
+      const fallback = slot?.resource;
+      if (slot?.state !== 'COMMITTED_FALLBACK' || slot.reason !== 'visual deadline' ||
+          !(fallback instanceof THREE.Texture) || !target?.material ||
+          target.slot !== (name === 'earth' ? 'map' : 'alphaMap') ||
+          target.material[target.slot] !== fallback) return [];
+      return [{ name, slot, material: target.material, key: target.slot, fallback }];
+    });
+    if (!jobs.length) return;
+
+    this._earthSurfaceRecoveryOwner = startup;
+    const controller = new AbortController();
+    const { signal } = controller;
+    this._earthSurfaceController = controller;
+    const release = texture => this._startupRelease(texture, startup);
+    const timer = setTimeout(() => controller.abort(), 12000);
+    let onAbort;
+    const aborted = new Promise(resolve => {
+      onAbort = () => resolve();
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    const current = job => {
+      if (signal.aborted || !this._startupCurrent(startup) ||
+          startup.phase !== 'FIRST_VISIBLE' || this.scene !== scene ||
+          startup.slots !== slots || getSlot(job.name) !== job.slot ||
+          job.slot.owner !== startup.activeMountId ||
+          job.slot.state !== 'COMMITTED_FALLBACK' ||
+          job.slot.reason !== 'visual deadline' ||
+          job.slot.resource !== job.fallback) return false;
+      const target = this._resolveTextureTarget(job.name);
+      return target?.material === job.material && target.slot === job.key &&
+        job.material[job.key] === job.fallback;
+    };
+    const load = url => {
+      if (signal.aborted) return Promise.reject(new Error('Aborted'));
+      if (typeof override === 'function') {
+        return Promise.resolve().then(() => {
+          if (signal.aborted) throw new Error('Aborted');
+          return override.call(this.options, url, signal);
+        });
+      }
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        let settled = false;
+        const finish = error => {
+          if (settled) return;
+          settled = true;
+          image.onload = null;
+          image.onerror = null;
+          signal.removeEventListener('abort', abort);
+          if (error) {
+            image.removeAttribute('src');
+            reject(error);
+          } else {
+            try {
+              resolve(new THREE.Texture(image));
+            } catch (failure) {
+              reject(failure);
+            }
+          }
+        };
+        const abort = () => finish(new Error('Aborted'));
+        image.onload = () => finish();
+        image.onerror = () => finish(new Error('Earth image failed'));
+        signal.addEventListener('abort', abort, { once: true });
+        if (signal.aborted) abort();
+        else {
+          try {
+            image.src = url;
+          } catch (error) {
+            finish(error);
+          }
+        }
+      });
+    };
+
+    try {
+      const work = async () => {
+        const manifest = await fetchTextureManifest(
+          TEXTURE_MANIFEST_URL, this._startupFetch(controller)
+        );
+        if (signal.aborted || !this._startupCurrent(startup)) return;
+        if (!manifest || typeof manifest !== 'object') return;
+        await Promise.allSettled(jobs.map(async job => {
+          let texture;
+          try {
+            if (!current(job)) return;
+            const meta = manifest.textures[job.name];
+            const asset = resolveTierAsset(meta, this.isMobile ? 'mobile' : 'desktop');
+            const allowedFiles = {
+                earth: ['2k_earth_daymap.jpg', '2k_earth_daymap-1k.jpg'],
+                earth_clouds: ['2k_earth_clouds.jpg', '2k_earth_clouds-1k.jpg']
+            }[job.name];
+            if (!asset || !allowedFiles?.includes(asset.file)) return;
+            const url = '/assets/solar/textures-v1/' + asset.file;
+            if (asset.url !== url || !current(job)) return;
+            texture = await load(asset.url);
+            if (!(texture instanceof THREE.Texture)) {
+                texture = null;
+                return;
+            }
+            if (this.disposables.includes(texture) || jobs.some(captured => captured.fallback === texture)) {
+                texture = null;
+                return;
+            }
+            if (!current(job)) return;
+            texture.colorSpace = job.key === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+            texture.generateMipmaps = true;
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+            texture.needsUpdate = true;
+            const aliased = job.key === 'map' && job.material.emissiveMap === job.fallback;
+            this._track(texture);
+            job.material[job.key] = texture;
+            if (aliased) job.material.emissiveMap = texture;
+            if (job.key === 'map') job.material.color?.set(0xffffff);
+            job.material.needsUpdate = true;
+            texture = null;
+            release(job.fallback);
+          } finally {
+            if (texture instanceof THREE.Texture && texture !== job.fallback) release(texture);
+          }
+        }));
+      };
+      await Promise.race([work(), aborted]);
+    } catch {
+      // Keep the committed first-frame fallback.
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      if (this._earthSurfaceController === controller) this._earthSurfaceController = null;
+    }
+  }
+
   async _loadPlanetaryTextures() {
     if (this._startup) {
       this._startupLoadTextures(this._startup);
@@ -554,6 +700,8 @@ export class SolarSystem {
 
   _buildTimeControls() {
     this.timeControls = new TimeControls(this.container, (rate) => {
+      this.ephemerisStatus.playbackReason = null;
+      this._acceleratedWaitSince = null;
       this.realTimeClock.setRate(rate);
       if (rate === 1) this.dustTailManager?.notifyTimeDiscontinuity();
       this._advanceBodies(0);
@@ -562,19 +710,59 @@ export class SolarSystem {
   }
 
   _requestEphemerisEpoch(jd) {
-    const key = this.ephemerides.getEpochKey(jd);
+    const provider = this.ephemerides;
+    const key = provider.getEpochKey(jd);
     if (this._pendingEpoch?.key === key) return;
     const requestId = ++this._epochRequestId;
+    const rate = this.realTimeClock.rate;
     this._pendingEpoch = { key, requestId };
-    this.ephemerides.ensureEpoch(jd).then(() => {
-      if (this.disposed || requestId !== this._epochRequestId) return;
+    const lookahead = this._lookahead;
+    const promise = lookahead?.provider === provider && lookahead.key === key && lookahead.pending
+      ? lookahead.promise : provider.ensureEpoch(jd);
+    promise.then(() => {
+      if (this.disposed || provider !== this.ephemerides || requestId !== this._epochRequestId) return;
+      const current = this.realTimeClock.sample();
+      if (rate > 1 && (current.rate !== rate || provider.getEpochKey(current.jdTdb) !== key)) return;
       this._pendingEpoch = null;
       this.ephemerisStatus.error = null;
     }).catch((error) => {
-      if (this.disposed || requestId !== this._epochRequestId) return;
+      if (this.disposed || provider !== this.ephemerides || requestId !== this._epochRequestId) return;
+      if (rate > 1) {
+        const current = this.realTimeClock.sample();
+        if (current.rate !== rate || provider.getEpochKey(current.jdTdb) !== key) return;
+        this._returnToRealtime(`加速已停止 / current epoch failed: ${error.message || error}`);
+        this._advanceBodies(0);
+        return;
+      }
       this.ephemerisStatus.status = 'error';
       this.ephemerisStatus.error = error instanceof Error ? error.message : String(error);
     });
+  }
+
+  _returnToRealtime(reason) {
+    this.realTimeClock.setRate(1);
+    ++this._epochRequestId;
+    this._pendingEpoch = null;
+    this._acceleratedWaitSince = null;
+    this.ephemerisStatus.error = null;
+    this.ephemerisStatus.playbackReason = `${reason} · 已回到现实 1×`;
+    this.dustTailManager?.notifyTimeDiscontinuity();
+  }
+
+  _prefetchEphemerisEpoch(sample) {
+    const provider = this.ephemerides;
+    if (sample.rate === 1 || !provider?.range || !provider.getEpochKey || !provider.ensureEpoch || this._lookahead?.pending) return;
+    const jd = Math.min(provider.range[1], sample.jdTdb + Math.min(60, sample.rate * 2 / 86400));
+    const key = provider.getEpochKey(jd);
+    if (key === provider.getEpochKey(sample.jdTdb) || key === this._pendingEpoch?.key || (this._lookahead?.provider === provider && this._lookahead.key === key) || provider.isEpochReady(jd)) return;
+    const lookahead = { provider, key, pending: true, promise: null };
+    this._lookahead = lookahead;
+    try { lookahead.promise = Promise.resolve(provider.ensureEpoch(jd)); }
+    catch (error) { lookahead.promise = Promise.reject(error); }
+    const settled = () => {
+      if (!this.disposed && this._lookahead === lookahead) lookahead.pending = false;
+    };
+    lookahead.promise.then(settled, settled);
   }
 
   // Single wiring point for the Finson–Probstein dust tail. Only runs after a
@@ -921,7 +1109,50 @@ export class SolarSystem {
     else { x.fillStyle=colors[type]||'#888'; x.fillRect(0,0,w,h); if(type==='Mercury'){for(let i=0;i<40;i++){const a=Math.random()*w,b=Math.random()*h,r=3+Math.random()*10;x.strokeStyle='#a29d95';x.beginPath();x.arc(a,b,r,0,7);x.stroke();x.fillStyle='#3c3832';x.beginPath();x.arc(a,b,r*.45,0,7);x.fill();}} if(type==='Earth'){x.fillStyle='#195e92';for(let i=0;i<20;i++){x.beginPath();x.ellipse((i*97)%w,(i*53)%h,25,12,0,0,7);x.fillStyle=i%2?'#2d6232':'#7a6e45';x.fill();}x.fillStyle='#f2f7fc';x.fillRect(0,0,w,9);x.fillRect(0,h-9,w,9);} if(type==='Jupiter'){for(let y=0;y<h;y+=18){x.fillStyle=y%36?'#e3c39a':'#765846';x.fillRect(0,y,w,12);}x.fillStyle='#a83618';x.beginPath();x.ellipse(w*.68,h*.64,35,18,0,0,7);x.fill();} if(type==='Mars'){x.fillStyle='#592314';x.fillRect(w*.2,h*.35,w*.2,h*.2);x.fillStyle='#fff';x.fillRect(0,0,w,8);x.fillRect(0,h-8,w,8);} if(type==='Neptune'){x.fillStyle='#0d2358';x.beginPath();x.ellipse(w*.62,h*.65,28,14,0,0,7);x.fill();}}
     const t=new THREE.CanvasTexture(c); this._track(t); return t;
   }
-  _buildAtmosphere(planetMesh, type) { if (this.isMobile && type !== 'Earth') return null; const g = new THREE.SphereGeometry(planetMesh.geometry.parameters.radius * 1.045, 16, 12); const m = new THREE.MeshBasicMaterial({ color: 0x5cb3ff, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, side: THREE.BackSide, depthWrite: false }); const shell = new THREE.Mesh(g,m); planetMesh.add(shell); this._track(g,m); return shell; }
+  _buildAtmosphere(planetMesh, type) {
+    const isEarth = String(type).toLowerCase() === 'earth';
+    if (this.isMobile && !isEarth) return null;
+    const g = new THREE.SphereGeometry(
+      planetMesh.geometry.parameters.radius * 1.045, 16, 12
+    );
+    const m = new THREE.ShaderMaterial({
+      name: `PlanetAtmosphere${type}`,
+      uniforms: {
+        uTint: { value: new THREE.Color(isEarth ? 0x579bff : 0xffd6a3) },
+        uSunWorld: { value: this.sunLight.position }
+      },
+      vertexShader: `
+        uniform vec3 uSunWorld;
+        varying vec3 vViewPos, vNormal, vSunRay;
+        void main() {
+          vec4 viewPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = viewPos.xyz;
+          vNormal = normalMatrix * normal;
+          vSunRay = (viewMatrix * vec4(uSunWorld, 1.0)).xyz - viewPos.xyz;
+          gl_Position = projectionMatrix * viewPos;
+        }`,
+      fragmentShader: `
+        uniform vec3 uTint;
+        varying vec3 vViewPos, vNormal, vSunRay;
+        void main() {
+          vec3 N = normalize(vNormal), V = normalize(-vViewPos);
+          vec3 L = normalize(vSunRay);
+          float rim = pow(clamp(1.0 - abs(dot(N, V)), 0.0, 1.0), 3.0);
+          float daylight = smoothstep(-0.2, 0.35, dot(N, L));
+          float alpha = 0.22 * rim * mix(0.04, 1.0, daylight);
+          gl_FragColor = vec4(uTint * 0.65, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      side: THREE.BackSide, blending: THREE.AdditiveBlending,
+      transparent: true, depthTest: true, depthWrite: false
+    });
+    const shell = new THREE.Mesh(g, m);
+    shell.name = `PlanetAtmosphere${type}`;
+    planetMesh.add(shell);
+    this._track(g, m);
+    return shell;
+  }
 
   _buildHalleyComet() {
     const nucleusGeometry = new THREE.SphereGeometry(1, 16, 12);
@@ -1131,53 +1362,6 @@ export class SolarSystem {
     }
 
     if (name === 'Earth') {
-      this._approachEarth();
-    }
-  }
-
-  // Camera approach tween: state only, stepped by the shared rAF tick below.
-  _approachEarth() {
-    if (this.cameraTween || !this.earth) {
-      return;
-    }
-
-    const earthPos = this.earth.position.clone();
-    const offset = new THREE.Vector3(0, 3.2, 8).applyAxisAngle(
-      new THREE.Vector3(0, 1, 0),
-      Math.atan2(earthPos.z, earthPos.x)
-    );
-
-    this.cameraTween = {
-      t: 0,
-      dur: 0.4,
-      from: this.camera.position.clone(),
-      to: earthPos.clone().add(offset),
-      lookFrom: this.cameraTarget.clone(),
-      lookTo: earthPos
-    };
-    this.cameraAtHome = false;
-  }
-
-  _stepCameraTween(dt) {
-    const tween = this.cameraTween;
-    if (!tween) {
-      return;
-    }
-
-    tween.t = Math.min(1, tween.t + (dt / tween.dur));
-
-    // ease-in-out cubic
-    const k = tween.t < 0.5
-      ? 4 * tween.t * tween.t * tween.t
-      : 1 - Math.pow(-2 * tween.t + 2, 3) / 2;
-
-    this.camera.position.lerpVectors(tween.from, tween.to, k);
-    this.cameraTarget.lerpVectors(tween.lookFrom, tween.lookTo, k);
-    this.camera.lookAt(this.cameraTarget);
-
-    if (tween.t >= 1) {
-      this.cameraTween = null;
-
       if (typeof this.options.onEarthClick === 'function') {
         this.options.onEarthClick();
       }
@@ -1204,7 +1388,6 @@ export class SolarSystem {
     });
     this.debug.solarOrbitMotionState = this.orbitState.motionState;
     this.debug.solarOrbitResumeRemainingMs = this.orbitState.motionState === 'paused' ? Math.max(0, this.orbitState.resumeDelayMs - (Date.now() - this.orbitState.pauseStartTime)) : 0;
-    this._stepCameraTween(dt);
     if (!this.cameraTween) { this.camera.position.setFromSpherical(this.orbitState.spherical).add(this.cameraTarget); this.camera.lookAt(this.cameraTarget); }
     this._syncHitButtons();
     if (this._startup?.phase !== 'FIRST_VISIBLE') this._startupGate();
@@ -1224,6 +1407,21 @@ export class SolarSystem {
   // All ephemeris targets share one clock; body spins advance independently.
   _advanceBodies(dt) {
     this.timeSample = this.realTimeClock.sample();
+    if (this.timeSample.rate > 1 && this.ephemerides) {
+      const jd = this.timeSample.jdTdb;
+      const range = this.ephemerides.range;
+      let reason = range && (jd < range[0] || jd > range[1]) ? '加速已停止 / out of range 星历范围' : null;
+      if (!reason && !this.ephemerides.isEpochReady(jd)) {
+        const now = this.realTimeClock.monotonicNow();
+        this._acceleratedWaitSince ??= now;
+        if (now - this._acceleratedWaitSince >= 3000) reason = '加速已停止 / loading timeout 加载超时';
+      } else this._acceleratedWaitSince = null;
+      if (reason) {
+        this._returnToRealtime(reason);
+        this.timeSample = this.realTimeClock.sample();
+      }
+    } else this._acceleratedWaitSince = null;
+    this._requestedTimeSample = this.timeSample;
     this.simulationTime = this.timeSample.jdTdb;
     advanceOrbitalBodies(this.bodies, dt, this.earthCloudMesh);
 
@@ -1233,6 +1431,10 @@ export class SolarSystem {
     if (this.ephemerides && !ready) {
       this.ephemerisStatus.status = this.ephemerisStatus.error ? 'error' : 'loading';
       this._requestEphemerisEpoch(this.simulationTime);
+      if (this.timeSample.rate > 1 && this.ephemerisStatus.lastAppliedJd !== null) {
+        this.timeSample = { ...this.timeSample, jdTdb: this.ephemerisStatus.lastAppliedJd, utcMs: this.ephemerisStatus.lastAppliedUtcMs };
+        this.simulationTime = this.timeSample.jdTdb;
+      }
     }
     if (ready) {
       ++this._epochRequestId;
@@ -1265,6 +1467,7 @@ export class SolarSystem {
         this.ephemerisStatus.lastAppliedJd = this.simulationTime;
         this.ephemerisStatus.lastAppliedUtcMs = this.timeSample.utcMs;
         if (previousJd !== null && Math.abs(previousJd - this.simulationTime) > 1 / 24) this.dustTailManager?.notifyTimeDiscontinuity(this.simulationTime);
+        this._prefetchEphemerisEpoch(this.timeSample);
       }
     }
     this.timeControls?.update(this.timeSample, this.ephemerisStatus);
@@ -1469,7 +1672,7 @@ export class SolarSystem {
 
     // Escape is the only path back into the scene, so the wide shot has to be
     // restored here. Otherwise the camera stays parked at the previous approach
-    // tween's destination and the next _approachEarth() tweens from its own
+    // Preserve the saved camera pose when resuming the widget.
     // endpoint: near-coincident from/to, a tween that finishes in a couple of
     // frames, and an onEarthClick that fires at an unpredictable moment.
     this.resetCamera();

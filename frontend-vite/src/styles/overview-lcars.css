@@ -52,7 +52,7 @@ html:has(#pageRoot[data-theme-style='lcars']) .display-main,
   width: 100%;
   max-width: 1440px;
   margin: 0 auto;
-  padding: 12px 24px 0;
+  padding: 12px 24px 36px;
   color: var(--hud-text-primary);
   background: var(--hud-bg);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
@@ -175,7 +175,7 @@ html:has(#pageRoot[data-theme-style='lcars']) .display-main,
   overflow: visible;
 }
 
-#pageRoot[data-theme-style='lcars'] button,
+#pageRoot[data-theme-style='lcars'] button:where(:not(.overview-calculator-coin)),
 #pageRoot[data-theme-style='lcars'] select,
 #pageRoot[data-theme-style='lcars'] .public-overview-back {
   box-sizing: border-box;
@@ -191,7 +191,7 @@ html:has(#pageRoot[data-theme-style='lcars']) .display-main,
   text-shadow: none;
 }
 
-#pageRoot[data-theme-style='lcars'] button:hover,
+#pageRoot[data-theme-style='lcars'] button:where(:not(.overview-calculator-coin)):hover,
 #pageRoot[data-theme-style='lcars'] button[aria-pressed='true'],
 #pageRoot[data-theme-style='lcars'] .overview-group-tab.is-active,
 #pageRoot[data-theme-style='lcars'] .currency-btn.active {
@@ -308,7 +308,7 @@ html[data-theme='light']:has(#pageRoot[data-theme-style='lcars']) .mobile-bottom
     padding-bottom: calc(52px + 16px + env(safe-area-inset-bottom, 0px));
   }
   #pageRoot[data-theme-style='lcars'] .lcars-theme-applied {
-    padding: 12px 12px 0;
+    padding: 34px 24px 36px;
   }
   #pageRoot[data-theme-style='lcars'] .overview-summary-grid {
     gap: 12px;

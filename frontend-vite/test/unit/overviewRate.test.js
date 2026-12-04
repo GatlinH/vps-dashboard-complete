@@ -26,7 +26,7 @@ describe('overview agent KB/s statistics', () => {
     const html = renderOverviewNodeCard(
       normalizeServer({ id: 1, net_up: 0, net_down: 1024, traffic_up_gb: 0, traffic_down_gb: 2 }),
     );
-    expect(html).toContain('即时网速');
+    expect(html).toContain('实时网速');
     expect(html).toContain('本月 / 本周期流量');
     expect(html).toContain('↑ 0 KB/s');
     expect(html).toContain('↓ 1.00 MB/s');

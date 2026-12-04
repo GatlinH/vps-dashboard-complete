@@ -1,3 +1,5 @@
+import { PUBLIC_LOCALE_PACKS } from './publicLocalePacks.js';
+
 export function safeStorageGet(key, fallback = null) {
   try { return window.localStorage?.getItem(key) ?? fallback; } catch { return fallback; }
 }
@@ -133,6 +135,10 @@ for (const pack of Object.values(LANGUAGE_PACKS)) {
 // counter word for "N processes", so processUnit is deliberately ''. Falling back
 // with `||` treated that as missing and re-inserted the Chinese "个" in every
 // non-CJK locale, so presence must be tested instead of truthiness.
+for (const [locale, pack] of Object.entries(PUBLIC_LOCALE_PACKS)) {
+  Object.assign(LANGUAGE_PACKS[locale], pack);
+}
+
 export function t(key) {
   const pack = LANGUAGE_PACKS[currentLanguage] || LANGUAGE_PACKS.zh;
   if (Object.prototype.hasOwnProperty.call(pack, key)) return pack[key];
@@ -142,6 +148,11 @@ export function t(key) {
 export function applyLanguage() {
   document.documentElement.setAttribute('lang', currentLanguage);
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  for (const [binding, attribute] of [['aria', 'aria-label'], ['title', 'title'], ['placeholder', 'placeholder']]) {
+    document.querySelectorAll(`[data-i18n-${binding}]`).forEach((el) => {
+      el.setAttribute(attribute, t(el.getAttribute(`data-i18n-${binding}`)));
+    });
+  }
   const lang = document.getElementById('languageSelect');
   if (lang) lang.value = currentLanguage;
   const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';

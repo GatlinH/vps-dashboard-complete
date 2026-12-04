@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeRegionSelection } from '../../src/services/regionalPing.js';
@@ -352,14 +351,83 @@ describe('overview production metadata and rendering', () => {
       expect(actual).toContain(observed);
   });
 
-  it('keeps the entire original calculator implementation byte-identical', () => {
+  it('decorates only the priced card header calculator and preserves its native name and residual amount', () => {
+    const html = page.renderOverviewNodeCard(
+      display.normalizeServer({
+        id: 9,
+        name: '<节点 & "金">',
+        status: 'online',
+        price: 120,
+        period: 'monthly',
+        expiry: '2026-12-07T08:00:00Z',
+      }),
+    );
+    const opener = html.match(
+      /<div class="public-overview-actions">(<button\b[^>]*>[\s\S]*?<\/button>)/,
+    )?.[1];
+    const residual = html.match(
+      /<button class="public-money-btn overview-residual-btn"[^>]*>[\s\S]*?<\/button>/,
+    )?.[0];
+    expect(opener).toContain('class="public-money-btn overview-calculator-coin"');
+    expect(opener).toContain('type="button"');
+    expect(opener).toContain('data-overview-interactive');
+    expect(opener).toContain('data-id="9" data-base="120"');
+    expect(opener).toContain('data-name="&lt;节点 &amp; &quot;金&quot;&gt;"');
+    expect(opener).toContain('aria-label="&lt;节点 &amp; &quot;金&quot;&gt; 计算器"');
+    expect(opener).toMatch(/<span aria-hidden="true">¥<\/span><\/button>$/);
+    expect(opener).not.toContain('aria-pressed');
+    expect(residual).not.toContain('overview-calculator-coin');
+    expect(residual).toContain('data-id="9" data-base="120"');
+    expect(residual).toContain('aria-label="&lt;节点 &amp; &quot;金&quot;&gt; 剩余价值 计算器"');
+    expect(residual).toMatch(/>¥120<\/button>$/);
+    expect(html).toContain('public-overview-status is-online">在线</span>');
+    expect(html.match(/overview-calculator-coin/g)).toHaveLength(1);
+  });
+
+  it('preserves bounded calculator localization, escaping and close hooks', () => {
     const source = readFileSync(
       new URL('../../src/pages/overviewPage.js', import.meta.url),
       'utf8',
     );
-    const calculator = source.slice(source.indexOf('function openPremiumCalculator('));
-    expect(createHash('sha256').update(calculator).digest('hex')).toBe(
-      'bb35a833128120f4b360c581eab7e71f056a93ff52e3c0c4169d2afaf896ce1f',
+    const start = source.indexOf('function openPremiumCalculator(');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const calculator = source.slice(start).split(/^}/m)[0];
+    for (const marker of [
+      'data-i18n="calcTitle"',
+      'data-i18n="calcFormula"',
+      'data-i18n-aria="calcDialog"',
+      'data-i18n-aria="calcClose"',
+      'data-i18n-aria="calcCurrencyGroup"',
+      'data-i18n-placeholder="calcRatioPlaceholder"',
+      'data-i18n-placeholder="calcFinalPlaceholder"',
+      "${escText(name || t('unknownNode'))}",
+      "${escText(t('calcDialog'))}",
+      "${escText(t('calcClose'))}",
+      "${escText(t('calcRatioPlaceholder'))}",
+      "${escText(t('calcFinalPlaceholder'))}",
+    ]) {
+      expect(calculator).toContain(marker);
+    }
+    expect(calculator).toMatch(
+      /const onLanguageChange = \(\) => \{\s*if \(closed\) return;\s*applyLanguage\(\);\s*renderStatus\(currentBase\(\)\);\s*\}/,
+    );
+    for (const hook of [
+      "listen(window, 'languagechange', onLanguageChange)",
+      "listen(document, 'languagechange', onLanguageChange)",
+      "listen(document, 'languageChanged', onLanguageChange)",
+      "listen(document, 'language-changed', onLanguageChange)",
+    ]) {
+      expect(calculator).toContain(hook);
+    }
+    expect(calculator).toMatch(/applyLanguage\(\);\s*render\(\);/);
+    expect(calculator).toMatch(
+      /listen\(document, 'keydown', event => \{\s*if \(event.key === 'Escape'\) cleanup\(\);\s*\}\)/,
+    );
+    expect(calculator).toMatch(
+      /event\.target\.closest\('\.premium-calc-close, \.premium-calc-backdrop'\);\s*if \(close\) \{\s*event\.preventDefault\(\);\s*cleanup\(\);/,
+    );
+    expect(calculator).toMatch(
+      /listeners\.abort\(\);\s*modal\.hidden = true;\s*modal\.replaceChildren\(\);/,
     );
   });
 });

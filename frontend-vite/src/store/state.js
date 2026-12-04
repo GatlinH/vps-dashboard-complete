@@ -13,6 +13,9 @@ const _listeners = new Map(); // field → Set<callback>
 const _raw = {
   currency:    'CNY',
   exchangeRates: { USD: 1, CNY: 7.26, EUR: 0.92 },
+  exchangeRatesStatus: 'default_estimate',
+  exchangeRatesUpdatedAt: null,
+  exchangeRatesSource: '',
   activeGroup: '全部',
   trafficActiveGroup: '全部',
 
@@ -49,13 +52,13 @@ function _emit(field, value, prev) {
 // ─── 默认数据 ───────────────────────────────────────────────────────────────
 
 function _defaultServers() {
-  const saved = localStorage.getItem('vps_servers');
-  if (saved) {
-    try {
+  try {
+    const saved = localStorage.getItem('vps_servers');
+    if (saved) {
       const parsed = JSON.parse(saved);
       if (Array.isArray(parsed)) return parsed;
-    } catch (_) {}
-  }
+    }
+  } catch (_) {}
   return [];
 }
 

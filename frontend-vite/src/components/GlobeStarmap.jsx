@@ -1,3 +1,4 @@
+import { t } from '../core/preferences.js';
 import React, { useEffect, useRef, useState, useCallback } from "react";
 
 // ─── Default server data ────────────────────────────────────────────────────
@@ -236,7 +237,13 @@ export default function GlobeStarmap({
   const [autoSpin,      setAutoSpin]      = useState(true);
   const [showCountries, setShowCountries] = useState(true);
   const [zoom,          setZoom]          = useState(0.68);
-  const [status,        setStatus]        = useState("正在初始化...");
+  const [status,        setStatus]        = useState("detailMapInitial");
+  const [, setLanguageTick] = useState(0);
+  useEffect(() => {
+    const onLanguageChanged = () => setLanguageTick((value) => value + 1);
+    window.addEventListener('vps-language-changed', onLanguageChanged);
+    return () => window.removeEventListener('vps-language-changed', onLanguageChanged);
+  }, []);
   const [spinning,      setSpinning]      = useState(false);
   const [liveServers,   setLiveServers]   = useState(() =>
     servers.map(s => ({ ...s }))
@@ -310,15 +317,15 @@ export default function GlobeStarmap({
   useEffect(() => {
     const S = stateRef.current;
     if (S.geoReady) return;
-    setStatus("正在加载矢量地图..."); setSpinning(true);
+    setStatus("detailMapLoading"); setSpinning(true);
     fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json")
       .then(r => r.json())
       .then(topo => {
         S.geoFeatures = extractArcs(topo);
         S.geoReady = true;
-        setStatus("矢量地图就绪"); setSpinning(false);
+        setStatus("detailMapReady"); setSpinning(false);
       })
-      .catch(() => { setStatus("矢量地图加载失败"); setSpinning(false); });
+      .catch(() => { setStatus("detailMapError"); setSpinning(false); });
   }, []);
 
   // ── Zoom helpers ──────────────────────────────────────────────────────────
@@ -717,7 +724,7 @@ export default function GlobeStarmap({
             animation: "spin .7s linear infinite",
           }} />
         )}
-        <span style={{ fontSize: 11, color: toolbarMuted, fontFamily: "monospace" }}>{status}</span>
+        <span style={{ fontSize: 11, color: toolbarMuted, fontFamily: "monospace" }}>{t(status)}</span>
       </div>
 
       {/* ── Globe + Legend + Tooltip ── */}

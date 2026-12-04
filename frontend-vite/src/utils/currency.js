@@ -4,6 +4,80 @@ import '../globals/dashboardGlobals.js';
  * 货币换算 + 剩余价值计算
  */
 import { state } from '../store/state.js';
+import { t } from '../core/preferences.js';
+
+const referenceEndpoint = '/api/v1/exchange/rates?base=USD';
+const referenceCacheKey = 'vps:fx:usd-reference:v1';
+const referenceRefreshIntervalMs = 60 * 60 * 1000;
+let lastValidQuoteTimestampMs = null;
+let lastRefreshAt = null;
+let requestGeneration = 0;
+let activeRequest = null;
+let lastValidDailyReference = null;
+
+export function validateDailyReference(payload, nowMs = Date.now()) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (payload.kind !== 'daily_reference' || payload.provider !== 'frankfurter' ||
+      payload.base !== 'USD' || payload.fallback === true ||
+      typeof payload.stale !== 'boolean' || typeof payload.from_cache !== 'boolean') return null;
+  const { rates, rate_date: rateDate } = payload;
+  if (!rates || typeof rates !== 'object' || Array.isArray(rates) || rates.USD !== 1 ||
+      !['CNY', 'EUR', 'GBP', 'JPY', 'HKD'].every(key =>
+        typeof rates[key] === 'number' && Number.isFinite(rates[key]) && rates[key] > 0)) return null;
+  if (typeof rateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)) return null;
+  const dateMs = Date.parse(`${rateDate}T00:00:00Z`);
+  const beijing = new Date(nowMs + 8 * 60 * 60 * 1000);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(beijing.getTime()) ||
+      !Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== rateDate) return null;
+  const todayMs = Date.parse(`${beijing.toISOString().slice(0, 10)}T00:00:00Z`);
+  if (dateMs > todayMs || todayMs - dateMs > 7 * 86_400_000) return null;
+  return {
+    kind: 'daily_reference', provider: 'frankfurter', base: 'USD',
+    rates: Object.fromEntries(['USD', 'CNY', 'EUR', 'GBP', 'JPY', 'HKD'].map(key => [key, rates[key]])),
+    rate_date: rateDate, stale: payload.stale, from_cache: payload.from_cache,
+  };
+}
+
+function validateRatesPayload(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  if ('kind' in payload || 'provider' in payload || 'rate_date' in payload) {
+    return validateDailyReference(payload) !== null;
+  }
+  const { rates, time_last_update: sourceTime } = payload;
+  return payload.fallback !== true
+    && payload.base === 'USD'
+    && rates && typeof rates === 'object' && !Array.isArray(rates)
+    && rates.USD === 1
+    && Number.isFinite(rates.CNY) && rates.CNY > 0
+    && Number.isFinite(rates.EUR) && rates.EUR > 0
+    && typeof sourceTime === 'string' && sourceTime !== 'fallback'
+    && Number.isFinite(Date.parse(sourceTime));
+}
+
+function applyReference(payload, status) {
+  const { USD, CNY, EUR } = payload.rates;
+  state.exchangeRates = { USD, CNY, EUR };
+  lastValidDailyReference = payload.kind === 'daily_reference' ? validateDailyReference(payload) : null;
+  state.exchangeRatesUpdatedAt = lastValidDailyReference ? payload.rate_date : payload.time_last_update;
+  state.exchangeRatesSource = referenceEndpoint;
+  state.exchangeRatesStatus = status;
+  lastValidQuoteTimestampMs = Date.parse(state.exchangeRatesUpdatedAt);
+}
+
+function retainReference() {
+  state.exchangeRatesStatus = lastValidQuoteTimestampMs === null ? 'default_estimate' : 'cached_ref';
+}
+
+try {
+  const saved = localStorage.getItem(referenceCacheKey);
+  if (saved !== null) {
+    const payload = JSON.parse(saved);
+    if (!validateRatesPayload(payload)) throw new Error('Invalid cached reference quote');
+    applyReference(payload, 'cached_ref');
+  }
+} catch (_) {
+  try { localStorage.removeItem(referenceCacheKey); } catch (_) {}
+}
 
 /** 将 CNY 金额格式化为当前货币字符串 */
 export function toDisplay(cnyAmount) {
@@ -71,51 +145,98 @@ export function getMonthlyPrice(server) {
   return priceCny / getBillingMonths(server);
 }
 
-/** 实时获取汇率：USD 基准，失败时保留默认/上次值 */
-export async function refreshExchangeRates() {
-  const sources = [
-    'https://open.er-api.com/v6/latest/USD',
-    'https://api.frankfurter.app/latest?from=USD&to=CNY,EUR',
-  ];
-  for (const url of sources) {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
-      clearTimeout(timer);
-      if (!res.ok) continue;
-      const data = await res.json();
-      const rates = data?.rates || {};
-      const cny = Number(rates.CNY);
-      const eur = Number(rates.EUR);
-      if (Number.isFinite(cny) && cny > 0 && Number.isFinite(eur) && eur > 0) {
-        state.exchangeRates = { USD: 1, CNY: Number(cny.toFixed(4)), EUR: Number(eur.toFixed(4)) };
-        state.exchangeRatesUpdatedAt = new Date().toISOString();
-        state.exchangeRatesSource = url;
-        updateRateDisplay();
-        return state.exchangeRates;
-      }
-    } catch (error) {
-      window.__DBG__.EXCHANGE_RATE_ERROR = String(error?.message || error);
-    }
-  }
+export function isExchangeRateRefreshDue() {
+  return !activeRequest && (lastRefreshAt === null || Date.now() - lastRefreshAt >= referenceRefreshIntervalMs);
+}
+
+export function cancelExchangeRateRefresh() {
+  requestGeneration += 1;
+  if (!activeRequest) return;
+  const previous = activeRequest;
+  activeRequest = null;
+  clearTimeout(previous.timer);
+  previous.controller.abort();
+  previous.reject(new Error('Reference refresh cancelled'));
+}
+
+export function refreshExchangeRates({ force = false } = {}) {
+  if (activeRequest && !force) return activeRequest.promise;
+  if (force) cancelExchangeRateRefresh();
+  const generation = ++requestGeneration;
+  const controller = new AbortController();
+  const request = { controller, timer: null, reject: null, promise: null };
+  const timeout = new Promise((resolve, reject) => {
+    request.reject = reject;
+    request.timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Reference refresh timed out'));
+    }, 3500);
+  });
+  activeRequest = request;
+  lastRefreshAt = Date.now();
+  retainReference();
   updateRateDisplay();
-  return state.exchangeRates;
+  const loadReference = async () => {
+    const res = await fetch(referenceEndpoint, {
+      method: 'GET',
+      credentials: 'same-origin',
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`Reference request failed: ${res.status}`);
+    const payload = await res.json();
+    if (!validateRatesPayload(payload)) throw new Error('Invalid reference quote');
+    return payload;
+  };
+  request.promise = Promise.race([loadReference(), timeout]).then((payload) => {
+    if (generation !== requestGeneration || controller.signal.aborted) return state.exchangeRates;
+    const timestamp = Date.parse(payload.kind === 'daily_reference' ? payload.rate_date : payload.time_last_update);
+    if (lastValidQuoteTimestampMs !== null && timestamp < lastValidQuoteTimestampMs) {
+      throw new Error('Older reference quote ignored');
+    }
+    applyReference(payload, payload.kind === 'daily_reference' && (payload.stale || payload.from_cache) ? 'cached_ref' : 'live_ref');
+    lastRefreshAt = Date.now();
+    try { localStorage.setItem(referenceCacheKey, JSON.stringify(payload)); } catch (_) {}
+    return state.exchangeRates;
+  }).catch((error) => {
+    if (generation === requestGeneration) {
+      window.__DBG__.EXCHANGE_RATE_ERROR = String(error?.message || error);
+      retainReference();
+    }
+    return state.exchangeRates;
+  }).finally(() => {
+    clearTimeout(request.timer);
+    if (generation === requestGeneration) {
+      activeRequest = null;
+      updateRateDisplay();
+    }
+  });
+  return request.promise;
 }
 
 /** 更新导航汇率显示文字 */
 export function updateRateDisplay() {
   const el = document.getElementById('rateDisplay');
   if (!el) return;
-  const { currency, exchangeRates } = state;
+  const { currency, exchangeRates, exchangeRatesStatus } = state;
   const cny = Number(exchangeRates.CNY || 0).toFixed(2);
   const eur = Number(exchangeRates.EUR || 0).toFixed(4);
   const map = {
     CNY: `1 USD = ${cny} CNY`,
-    USD: `基准货币 USD`,
+    USD: `${t('fxBase')} USD`,
     EUR: `1 USD = ${eur} EUR`,
   };
-  el.textContent = map[currency] || '';
+  const labels = { live_ref: t('fxLive'), cached_ref: t('fxCached'), default_estimate: t('fxDefault') };
+  if (lastValidDailyReference) {
+    const old = exchangeRatesStatus === 'cached_ref' || !validateDailyReference(lastValidDailyReference);
+    const label = t(lastValidDailyReference.stale ? 'calcFxStale' : old ? 'fxDailyCached' : 'calcFxReference');
+    el.textContent = `${label} ${map[currency] || map.CNY} · ${lastValidDailyReference.rate_date}`;
+    return;
+  }
+  const sourceTime = lastValidQuoteTimestampMs === null
+    ? t('fxUnsynced')
+    : `${t('fxQuote')} ${new Date(lastValidQuoteTimestampMs).toISOString().slice(0, 19).replace('T', ' ')} UTC`;
+  el.textContent = `${labels[exchangeRatesStatus] || labels.default_estimate} ${map[currency] || map.CNY} · ${sourceTime}`;
 }
 
 /**

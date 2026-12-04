@@ -33,6 +33,11 @@ CRON_JOBS = (
         {"hour": 1, "minute": 30},
     ),
     ("storage_monitor", "存储/保留健康检查（每天凌晨 2:30）", {"hour": 2, "minute": 30}),
+    (
+        "frankfurter_daily_rates", "Frankfurter daily reference (08:00 Beijing)",
+        {"hour": 8, "minute": 0, "second": 0, "timezone": "Asia/Shanghai",
+         "misfire_grace_time": 59, "max_instances": 1, "coalesce": True},
+    ),
 )
 
 

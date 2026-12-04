@@ -7,6 +7,7 @@ const boundaries = vi.hoisted(() => ({
   cesium: vi.fn(),
   starship: vi.fn(),
   starmap: vi.fn(() => () => {}),
+  charts: vi.fn(),
 }));
 
 vi.mock('../../src/api/public.js', () => ({
@@ -51,7 +52,10 @@ vi.mock('../../src/components/GlobeStarmapMount.jsx', () => ({
   mountGlobeStarmap: boundaries.starmap,
 }));
 vi.mock('../../src/components/TrafficChart.js', () => ({ TrafficChart: class {} }));
-vi.mock('../../src/pages/detailCharts.js', () => ({ renderDetailMonitorCharts: vi.fn() }));
+vi.mock('../../src/pages/detailCharts.js', () => ({
+  renderDetailMonitorCharts: boundaries.charts,
+  refreshChartsTheme: vi.fn(),
+}));
 
 class DomElement extends EventTarget {
   constructor(tagName = 'div') {
@@ -60,7 +64,11 @@ class DomElement extends EventTarget {
     this.children = [];
     this.attributes = new Map();
     this.dataset = {};
-    this.style = {};
+    this.style = {
+      setProperty(property, value) {
+        this[property] = value;
+      },
+    };
     this.classList = {
       contains: (name) => (this.getAttribute('class') || '').split(/\s+/).includes(name),
       add: (...names) =>
@@ -275,6 +283,51 @@ async function boot(url) {
   return harness;
 }
 
+const referenceQuote = {
+  base: 'USD',
+  rates: { USD: 1, CNY: 6.674984, EUR: 0.921906 },
+  time_last_update: 'Thu, 03 Dec 2026 00:02:31 +0000',
+  from_cache: false,
+};
+
+async function bootWithPendingReference(url, cachedQuote) {
+  vi.resetModules();
+  const harness = browser(url);
+  if (cachedQuote) localStorage.setItem('vps:fx:usd-reference:v1', JSON.stringify(cachedQuote));
+  let resolve;
+  const pending = new Promise((settle) => {
+    resolve = settle;
+  });
+  const transport = fetch;
+  const referenceRequests = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((request, options) => {
+      if (request === '/api/v1/exchange/rates?base=USD') {
+        referenceRequests.push(options);
+        return pending;
+      }
+      return transport(request, options);
+    }),
+  );
+  const { mountServerTableApp } = await import('../../src/modules/serverTable.js');
+  let mounted = false;
+  const mounting = mountServerTableApp().then(() => {
+    mounted = true;
+  });
+  for (let step = 0; step < 150; step++) await Promise.resolve();
+  expect(mounted, 'quote transport must not gate server loading or route markup').toBe(true);
+  await mounting;
+  return {
+    ...harness,
+    referenceRequests,
+    settleReference: async (payload = referenceQuote) => {
+      resolve({ ok: true, json: async () => payload });
+      for (let step = 0; step < 60; step++) await Promise.resolve();
+    },
+  };
+}
+
 function footer(harness, vector) {
   const { document } = harness;
   const navs = document.querySelectorAll('nav.mobile-bottom-nav');
@@ -462,4 +515,116 @@ describe('Real public bootstrap and real footer, with external data/GL and contr
       noRootRenderers(harness);
     },
   );
+});
+
+describe('Reference rates in the real public mount and existing presentation owners', () => {
+  it('renders overview defaults without waiting for FX, then updates real mounted prices', async () => {
+    const harness = await bootWithPendingReference('/?overview=1');
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('默认估算');
+    harness.document.querySelector('.currency-btn[data-currency="USD"]').click();
+    expect(harness.document.querySelector('.overview-card-facts').textContent).toContain('$1.38');
+    const { nav } = footer(harness, [false, true, false, false]);
+    const loads = boundaries.list.mock.calls.length;
+    await harness.settleReference();
+    expect(harness.document.querySelector('.overview-card-facts').textContent).toContain('$1.50');
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('参考价');
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('2026-12-03');
+    expect(boundaries.list).toHaveBeenCalledTimes(loads);
+    expect(footer(harness, [false, true, false, false]).nav).toBe(nav);
+    harness.document.querySelector('.currency-btn[data-currency="EUR"]').click();
+    harness.document.getElementById('themeToggle').click();
+    expect(harness.document.querySelector('.overview-card-facts').textContent).toContain('€1.38');
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('EUR');
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('参考价');
+    expect(harness.referenceRequests).toHaveLength(1);
+  });
+
+  it('mounts a validated cached quote as old before the same-origin request settles', async () => {
+    const harness = await bootWithPendingReference('/?overview=1', referenceQuote);
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('旧报价');
+    harness.document.querySelector('.currency-btn[data-currency="USD"]').click();
+    expect(harness.document.querySelector('.overview-card-facts').textContent).toContain('$1.50');
+    await harness.settleReference({ ...referenceQuote, fallback: true });
+    expect(harness.document.getElementById('rateDisplay').textContent).toContain('旧报价');
+    expect(harness.document.querySelector('.overview-card-facts').textContent).toContain('$1.50');
+  });
+
+  it('repaints detail provenance in place without replacing chart/map owners or fetching telemetry', async () => {
+    const harness = await bootWithPendingReference('/?server=104');
+    const grid = harness.document.getElementById('detailPageGrid');
+    const chart = harness.document.getElementById('detailNetworkChart');
+    const map = harness.document.getElementById('detailGlobeStarmapMount');
+    expect(grid).not.toBeNull();
+    expect(chart).not.toBeNull();
+    expect(map).not.toBeNull();
+    const fetchCount = fetch.mock.calls.length;
+    const mapCount = boundaries.starmap.mock.calls.length;
+    const chartCount = boundaries.charts.mock.calls.length;
+    const detailCount = boundaries.detail.mock.calls.length;
+    await harness.settleReference();
+    harness.document.querySelector('.currency-btn[data-currency="EUR"]').click();
+    harness.document.getElementById('themeToggle').click();
+    expect(harness.document.getElementById('detailPageGrid')).toBe(grid);
+    expect(harness.document.getElementById('detailNetworkChart')).toBe(chart);
+    expect(harness.document.getElementById('detailGlobeStarmapMount')).toBe(map);
+    expect(boundaries.starmap).toHaveBeenCalledTimes(mapCount);
+    expect(boundaries.charts).toHaveBeenCalledTimes(chartCount);
+    expect(boundaries.detail).toHaveBeenCalledTimes(detailCount);
+    expect(fetch).toHaveBeenCalledTimes(fetchCount);
+    expect(harness.document.getElementById('rateDisplay').textContent).toMatch(
+      /参考价.*EUR.*2026-12-03/,
+    );
+  });
+
+  it.each(['/?overview=1', '/?server=104'])(
+    'ignores late FX completion after pagehide on %s',
+    async (url) => {
+      const harness = await bootWithPendingReference(url);
+      const page = harness.document.getElementById('pageRoot').children[0];
+      const text = harness.document.getElementById('rateDisplay').textContent;
+      const loads = boundaries.list.mock.calls.length;
+      harness.window.dispatchEvent(new Event('pagehide'));
+      expect(harness.referenceRequests[0].signal.aborted).toBe(true);
+      await harness.settleReference();
+      expect(harness.document.getElementById('pageRoot').children[0]).toBe(page);
+      expect(harness.document.getElementById('rateDisplay').textContent).toBe(text);
+      expect(boundaries.list).toHaveBeenCalledTimes(loads);
+      expect(harness.document.querySelector('nav.mobile-bottom-nav')).toBeNull();
+      harness.document.dispatchEvent(new Event('visibilitychange'));
+      await Promise.resolve();
+      expect(boundaries.list).toHaveBeenCalledTimes(loads);
+    },
+  );
+
+  it('uses currency interaction for a deduplicated refresh only after at least one hour', async () => {
+    const harness = await bootWithPendingReference('/?overview=1');
+    await harness.settleReference();
+    const now = Date.now();
+    vi.setSystemTime(now + 3599999);
+    harness.document.querySelector('.currency-btn[data-currency="USD"]').click();
+    expect(harness.referenceRequests).toHaveLength(1);
+    vi.setSystemTime(now + 3600000);
+    harness.document.querySelector('.currency-btn[data-currency="EUR"]').click();
+    harness.document.querySelector('.currency-btn[data-currency="CNY"]').click();
+    expect(harness.referenceRequests).toHaveLength(2);
+    for (let step = 0; step < 60; step++) await Promise.resolve();
+    expect(harness.referenceRequests).toHaveLength(2);
+  });
+
+  it('uses the existing visible-page event for an hourly refresh, never while hidden', async () => {
+    const harness = await bootWithPendingReference('/?overview=1');
+    await harness.settleReference();
+    harness.document.hidden = false;
+    harness.document.dispatchEvent(new Event('visibilitychange'));
+    expect(harness.referenceRequests).toHaveLength(1);
+    vi.setSystemTime(Date.now() + 3600000);
+    harness.document.hidden = true;
+    harness.document.dispatchEvent(new Event('visibilitychange'));
+    expect(harness.referenceRequests).toHaveLength(1);
+    harness.document.hidden = false;
+    harness.document.dispatchEvent(new Event('visibilitychange'));
+    expect(harness.referenceRequests).toHaveLength(2);
+    for (let step = 0; step < 60; step++) await Promise.resolve();
+    expect(harness.referenceRequests).toHaveLength(2);
+  });
 });

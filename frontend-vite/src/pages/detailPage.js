@@ -1,3 +1,4 @@
+import { renderConsoleOuterFrame } from './consoleOuterFrame.js';
 import { state } from '../store/state.js';
 import { LANGUAGE_PACKS, currentLanguage, t } from '../core/preferences.js';
 import { escapeHtmlAttribute, escapeHtmlText as escapeHtml } from '../utils/escapeHtml.js';
@@ -59,7 +60,7 @@ function renderRuntimeEnvironmentCard(server) {
     ['envArch', normalizeArchitectureLabel(server?.arch || meta.arch || cfg.arch)],
     ['envCpuModel', firstText(server?.cpu_model, server?.cpu_name, meta.cpu_model, meta.cpu_name, cfg.cpu_model, cfg.cpu_name)],
   ];
-  return `<section class="probe-card runtime-env-card" aria-label="${escapeHtmlAttribute(t('envRuntime'))}">
+  return `<section class="probe-card runtime-env-card" data-i18n-aria="envRuntime" aria-label="${escapeHtmlAttribute(t('envRuntime'))}">
     <div class="probe-card-head"><h2 data-i18n="envRuntime">${t('envRuntime')}</h2><span>ENV • 01</span></div>
     <div class="runtime-env-grid">
       ${fields.map(([key, value]) => `<div class="runtime-env-field"><span data-i18n="${key}">${escapeHtml(t(key))}</span><strong>${escapeHtml(value)}</strong></div>`).join('')}
@@ -69,21 +70,22 @@ function renderRuntimeEnvironmentCard(server) {
 
 
 export function detailLoadingShell(resolvedServer = {}) {
-  const serverName = escapeHtml(firstText(resolvedServer.name, 'VPS 节点'));
-  const location = escapeHtml(firstText(resolvedServer.city, resolvedServer.region, resolvedServer.location, '定位信息同步中'));
-  const ip = escapeHtml(firstText(resolvedServer.ip, resolvedServer.public_ip, 'IP 同步中'));
-  const status = escapeHtml(firstText(resolvedServer.status, '状态同步中'));
-  const metricLabels = ['运行环境', '告警概览', '资源负载', '网络流量'];
-  const chartLabels = ['网络吞吐量', 'PING 延迟', 'CPU 使用率', '内存使用率'];
+  const serverName = escapeHtml(firstText(resolvedServer.name, t('detailDefaultNode')));
+  const location = escapeHtml(firstText(resolvedServer.city, resolvedServer.region, resolvedServer.location, t('detailLocationSync')));
+  const ip = escapeHtml(firstText(resolvedServer.ip, resolvedServer.public_ip, t('detailIpSync')));
+  const status = escapeHtml(firstText(resolvedServer.status, t('detailStatusSync')));
+  const metricLabels = ['envRuntime', 'alerts', 'resources', 'traffic'];
+  const chartLabels = ['chartNetworkThroughput', 'chartPingLatency', 'chartCpuUsage', 'chartMemoryUsage'];
   return `
     <section class="detail-page-shell starship-console-page detail-loading-page">
+      ${renderConsoleOuterFrame()}
       <div class="detail-page-topbar">
         <a class="detail-back-link" href="/" data-i18n="back">${t('back')}</a>
         <div class="detail-page-tools">
           <button class="theme-toggle" id="themeToggle" type="button" aria-label="${t('themeAria')}">
             <span id="themeIcon">☾</span><span id="themeLabel">${document.documentElement.getAttribute('data-theme') === 'light' ? t('daylight') : t('bridge')}</span>
           </button>
-          <select class="language-select" id="languageSelect" aria-label="${t('langAria')}">
+          <select class="language-select" id="languageSelect" data-i18n-aria="langAria" aria-label="${t('langAria')}">
             ${Object.entries(LANGUAGE_PACKS).map(([code, pack]) => `<option value="${code}" ${currentLanguage === code ? 'selected' : ''}>${pack.name}</option>`).join('')}
           </select>
           <div class="currency-switch detail-currency-switch">
@@ -91,35 +93,35 @@ export function detailLoadingShell(resolvedServer = {}) {
             <button class="currency-btn ${state.currency === 'USD' ? 'active' : ''}" data-currency="USD">USD</button>
             <button class="currency-btn ${state.currency === 'EUR' ? 'active' : ''}" data-currency="EUR">EUR</button>
           </div>
-          <div class="rate-display" id="rateDisplay"></div>
+          <div class="fx-reference-quote" id="rateDisplay"></div>
         </div>
       </div>
       <div class="detail-page-grid" id="detailPageGrid" aria-busy="true">
-        <section class="fleet-detail-console detail-loading-console" aria-label="VPS 详情加载中">
+        <section class="fleet-detail-console detail-loading-console" data-i18n-aria="detailLoading" aria-label="${t('detailLoading')}">
           <header class="fleet-console-header detail-loading-header">
             <div class="fleet-node-identity">
               <div class="detail-loading-insignia" aria-hidden="true"></div>
               <div class="fleet-node-caption">
-                <div class="fleet-micro">NODE / 同步中</div>
+                <div class="fleet-micro" data-i18n="detailNodeSync">${t('detailNodeSync')}</div>
                 <h1>${serverName}</h1>
                 <p>${location} · ${ip} · ${status}</p>
-                <span class="detail-loading-status" role="status">正在同步实时与历史指标</span>
+                <span class="detail-loading-status" role="status" data-i18n="detailMetricsSync">${t('detailMetricsSync')}</span>
               </div>
             </div>
-            <div class="fleet-status-bank detail-loading-status-bank" aria-label="节点状态占位">
-              ${['区域', '系统', '运行时长', '到期', 'Agent'].map((label) => `<div><span>${label}</span><strong class="detail-loading-line"></strong></div>`).join('')}
+            <div class="fleet-status-bank detail-loading-status-bank" data-i18n-aria="detailStatusPlaceholder" aria-label="${t('detailStatusPlaceholder')}">
+              ${['sector', 'systemCore', 'runtime', 'expiry', 'agentOnline'].map((label) => `<div><span data-i18n="${label}">${t(label)}</span><strong class="detail-loading-line"></strong></div>`).join('')}
             </div>
           </header>
-          <section class="detail-health-summary detail-loading-health" aria-label="运行健康摘要加载中">
-            <div><span>运行健康</span><strong class="detail-loading-line"></strong><em>正在汇总节点信号</em></div>
-            <div><span>资源负载</span><strong class="detail-loading-line"></strong><em>等待实时采样</em></div>
-            <div><span>链路质量</span><strong class="detail-loading-line"></strong><em>等待探针回传</em></div>
+          <section class="detail-health-summary detail-loading-health" data-i18n-aria="detailHealthLoading" aria-label="${t('detailHealthLoading')}">
+            <div><span data-i18n="healthStatus">${t('healthStatus')}</span><strong class="detail-loading-line"></strong><em data-i18n="detailSignalsSync">${t('detailSignalsSync')}</em></div>
+            <div><span data-i18n="resources">${t('resources')}</span><strong class="detail-loading-line"></strong><em data-i18n="detailAwaitSample">${t('detailAwaitSample')}</em></div>
+            <div><span data-i18n="healthLink">${t('healthLink')}</span><strong class="detail-loading-line"></strong><em data-i18n="detailAwaitProbe">${t('detailAwaitProbe')}</em></div>
           </section>
-          <section class="probe-observability-grid detail-loading-metrics" aria-label="实时资源监控加载中">
-            ${metricLabels.map((label) => `<article class="probe-card detail-loading-metric"><div class="probe-card-head"><h2>${label}</h2><span>SYNC</span></div><div class="detail-loading-lines"><i></i><i></i><i></i></div></article>`).join('')}
+          <section class="probe-observability-grid detail-loading-metrics" data-i18n-aria="detailResourcesLoading" aria-label="${t('detailResourcesLoading')}">
+            ${metricLabels.map((label) => `<article class="probe-card detail-loading-metric"><div class="probe-card-head"><h2 data-i18n="${label}">${t(label)}</h2><span>SYNC</span></div><div class="detail-loading-lines"><i></i><i></i><i></i></div></article>`).join('')}
           </section>
-          <main class="fleet-chart-matrix detail-loading-charts" aria-label="历史图表加载中">
-            ${chartLabels.map((label) => `<article class="fleet-chart-card detail-loading-chart"><div class="fleet-chart-head"><span>${label}</span><strong class="detail-loading-line"></strong></div><div class="detail-loading-chart-wave" aria-hidden="true"></div></article>`).join('')}
+          <main class="fleet-chart-matrix detail-loading-charts" data-i18n-aria="detailChartsLoading" aria-label="${t('detailChartsLoading')}">
+            ${chartLabels.map((label) => `<article class="fleet-chart-card detail-loading-chart"><div class="fleet-chart-head"><span data-i18n="${label}">${t(label)}</span><strong class="detail-loading-line"></strong></div><div class="detail-loading-chart-wave" aria-hidden="true"></div></article>`).join('')}
           </main>
         </section>
       </div>
@@ -129,8 +131,9 @@ export function detailLoadingShell(resolvedServer = {}) {
 export function renderDetailNotFound(serverId, escText = (v) => String(v ?? '')) {
   return `
     <section class="detail-page-shell starship-console-page">
-      <a class="detail-back-link" href="/">← 返回星图</a>
-      <div class="detail-error">未找到对应 VPS：${escText(serverId)}</div>
+      ${renderConsoleOuterFrame()}
+      <a class="detail-back-link" href="/" data-i18n="back">${t('back')}</a>
+      <div class="detail-error"><span data-i18n="detailNotFound">${t('detailNotFound')}</span>${escText(serverId)}</div>
     </section>`;
 }
 
@@ -196,13 +199,13 @@ export function renderDetailConsole(ctx) {
       <section class="fleet-right-zone">
         <div class="fleet-probe-grid">
           <div class="fleet-panel fleet-starmap-panel">
-            <div class="fleet-title fleet-starmap-title">VPS·星图</div>
+            <div class="fleet-title fleet-starmap-title" data-i18n="detailStarmap">${t('detailStarmap')}</div>
             <div id="detailGlobeStarmapMount" class="detail-globe-starmap-mount"></div>
           </div>
-          <div class="history-range-bar"><span class="history-range-label">${historyLabel} · ${sampleLabel}</span><div class="detail-history-range" role="group" aria-label="历史图表范围">${[{d:0,label:t('rangeRealtime')},{d:1,label:`1${t('rangeDayUnit')}`},{d:4,label:`4${t('rangeDayUnit')}`},{d:7,label:`7${t('rangeDayUnit')}`},{d:30,label:`30${t('rangeDayUnit')}`},{d:90,label:`90${t('rangeDayUnit')}`}].map((opt) => `<button type="button" class="detail-history-btn ${((Number(detailDays)||0) === opt.d) ? 'active' : ''}" data-detail-history-days="${opt.d}">${opt.label}</button>`).join('')}</div></div>
+          <div class="history-range-bar"><span class="history-range-label">${historyLabel} · ${sampleLabel}</span><div class="detail-history-range" role="group" data-i18n-aria="detailHistoryRange" aria-label="${t('detailHistoryRange')}">${[{d:0,label:t('rangeRealtime')},{d:1,label:`1${t('rangeDayUnit')}`},{d:4,label:`4${t('rangeDayUnit')}`},{d:7,label:`7${t('rangeDayUnit')}`},{d:30,label:`30${t('rangeDayUnit')}`},{d:90,label:`90${t('rangeDayUnit')}`}].map((opt) => `<button type="button" class="detail-history-btn ${((Number(detailDays)||0) === opt.d) ? 'active' : ''}" data-detail-history-days="${opt.d}">${opt.label}</button>`).join('')}</div></div>
           <div class="fleet-panel fleet-probe-table-panel">
-            <div class="fleet-title">全球 VPS 探针延迟 <small class="fleet-title-hint">当前节点 → 其它 VPS</small></div>
-            <table class="fleet-table compact"><thead><tr><th>对端 VPS</th><th>ms</th><th data-i18n="loss">${t('loss')} %</th><th>链路</th></tr></thead><tbody>${h.renderGlobalVpsProbeRows(vpsProbeTargetsData || ctx.detailCachedVpsProbeTargets)}</tbody></table>
+            <div class="fleet-title"><span data-i18n="globalVpsProbeLatency">${t('globalVpsProbeLatency')}</span> <small class="fleet-title-hint" data-i18n="detailPeerDirection">${t('detailPeerDirection')}</small></div>
+            <table class="fleet-table compact"><thead><tr><th data-i18n="detailPeer">${t('detailPeer')}</th><th>ms</th><th data-i18n="loss">${t('loss')} %</th><th data-i18n="detailLink">${t('detailLink')}</th></tr></thead><tbody>${h.renderGlobalVpsProbeRows(vpsProbeTargetsData || ctx.detailCachedVpsProbeTargets)}</tbody></table>
           </div>
         </div>
       </section>

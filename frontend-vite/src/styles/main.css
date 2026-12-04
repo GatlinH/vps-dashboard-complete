@@ -597,10 +597,37 @@
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
+  padding-inline-start: 20.5px;
 }
 .public-overview-page .is-v2-card .public-overview-head strong {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id] > .public-overview-head {
+  position: static;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id]::after {
+  inset: var(--inner-card-crease-inset) auto auto var(--inner-card-crease-inset);
+  transform: none;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id] .public-overview-flag {
+  position: absolute;
+  top: calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34);
+  left: calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34);
+  right: auto;
+  bottom: auto;
+  width: calc(var(--inner-card-crease-size) * .60);
+  height: calc(var(--inner-card-crease-size) * .60);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  font-size: calc(var(--inner-card-crease-size) * .50);
+  line-height: 1;
+  z-index: 2;
+  pointer-events: none;
 }
 .public-overview-page .is-v2-card .public-overview-actions {
   flex-wrap: wrap;
@@ -825,7 +852,7 @@
   overflow-x: hidden;
   padding: clamp(34px, 5vw, 62px) clamp(22px, 4vw, 58px) 58px !important;
 }
-.public-overview-page.starship-console-page::before{
+.public-overview-page.starship-console-page:not(.overview-layout-v2)::before{
   content:"" !important;
   display:block !important;
   position: fixed;
@@ -839,7 +866,7 @@
   opacity:.72;
   z-index:0;
 }
-.public-overview-page.starship-console-page > *{ position:relative; z-index:1; }
+.public-overview-page.starship-console-page > *:not(.console-outer-frame){ position:relative; z-index:1; }
 .public-overview-page .public-overview-topbar{
   max-width: 1540px;
   margin: 0 auto 18px !important;
@@ -2025,7 +2052,7 @@ html:has(.fleet-detail-console) body{
 /* hotfix-detail-full-bleed-specificity-v3 */
 @media (min-width: 769px) {
 html body .detail-page-shell.starship-console-page:has(.fleet-detail-console){
-  width:100vw!important;max-width:none!important;margin:0!important;padding:10px 12px 18px!important;box-sizing:border-box!important;
+  width:100vw!important;max-width:none!important;margin:0!important;padding:10px 12px 36px!important;box-sizing:border-box!important;
 }
 }
 @media (min-width: 769px) {
@@ -3864,8 +3891,8 @@ canvas, svg, img, video{ max-width:100%; }
   .public-overview-page:not(.overview-layout-v2),
 .starship-console-page:not(.overview-layout-v2),
 .display-page{
-    padding-left:12px!important;
-    padding-right:12px!important;
+    padding-left:var(--detail-frame-inline, 12px)!important;
+    padding-right:var(--detail-frame-inline, 12px)!important;
   }
   .public-overview-floating-topbar,
   .public-overview-hero,
@@ -3906,8 +3933,8 @@ canvas, svg, img, video{ max-width:100%; }
   .public-overview-page:not(.overview-layout-v2),
 .starship-console-page:not(.overview-layout-v2),
 .display-page{
-    padding-left:8px!important;
-    padding-right:8px!important;
+    padding-left:var(--detail-frame-inline, 8px)!important;
+    padding-right:var(--detail-frame-inline, 8px)!important;
   }
   .public-overview-floating-topbar:where(:not(#pageRoot[data-theme-style="lcars"] *)):where(:not(#pageRoot[data-theme-style="lcars"])),
   .detail-topbar,
@@ -4826,11 +4853,6 @@ html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .f
 }
 }
 @media (min-width: 769px) {
-html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .fleet-starmap-panel:after{
-  display:none!important;
-}
-}
-@media (min-width: 769px) {
 html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .fleet-starmap-panel .fleet-title{
   margin-bottom:9px!important;
 }
@@ -4877,14 +4899,6 @@ html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .f
   position:absolute!important;
   inset:0!important;
   box-sizing:border-box!important;
-}
-}
-html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .fleet-starmap-panel::after{
-  content:none!important;
-}
-@media (min-width: 769px) {
-html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .fleet-starmap-panel::after{
-  display:none!important;
 }
 }
 html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .fleet-starmap-panel > *{
@@ -5533,7 +5547,7 @@ html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .p
 }
 }
 html body .detail-page-shell.starship-console-page:has(.fleet-detail-console) .probe-card.allocation-card .allocation-badge-slot{
-  transform:translateX(-50%)!important;
+  transform:var(--allocation-badge-shift, translateX(-50%))!important;
   opacity:.78!important;
   pointer-events:none!important;
   z-index:1!important;
@@ -5812,4 +5826,60 @@ html body .display-shell main.display-main #pageRoot .detail-page-shell.starship
   min-height:0!important;
   max-height:none!important;
 }
+}
+#premiumCalcModal .premium-calc-currencies {
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+  max-width:100%;
+}
+#premiumCalcModal .premium-calc-currencies .currency-btn {
+  flex:1 1 0;
+  min-width:0;
+  padding:6px 4px;
+  white-space:nowrap;
+}
+.public-overview-page .is-v2-card .public-overview-actions > .public-money-btn.overview-calculator-coin {
+  display:inline-flex;
+  flex:0 0 44px;
+  align-items:center;
+  justify-content:center;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  padding:7px;
+  box-sizing:border-box;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  box-shadow:none;
+  cursor:pointer;
+}
+.public-overview-actions > .overview-calculator-coin > span {
+  display:inline-flex;
+  flex:0 0 30px;
+  align-items:center;
+  justify-content:center;
+  width:30px;
+  height:30px;
+  box-sizing:border-box;
+  border:1px solid #b58a43;
+  border-radius:50%;
+  outline:1px solid #d6aa55;
+  outline-offset:2px;
+  background:linear-gradient(145deg,#47371f,#211b13);
+  color:#f7e3b1;
+  box-shadow:none;
+  font:800 19px/1 var(--mono,"JetBrains Mono",monospace);
+}
+.public-overview-actions > .overview-calculator-coin:hover > span {
+  border-color:#f9dc96;
+  outline-color:#ffe3a3;
+  background:linear-gradient(145deg,#594427,#302418);
+}
+.public-overview-actions > .overview-calculator-coin:focus-visible {
+  outline:2px solid #b58a43;
+  outline-offset:2px;
 }

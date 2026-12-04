@@ -370,7 +370,7 @@ describe('atomic production startup', () => {
     expect(fixture.solar.canvas.style.visibility).toBe('');
   });
 
-  it.each([1, 60, 3600, 86400])(
+  it.each([1, 86400, 604800, 2592000])(
     'publishes only a successful current Sun frame with ten applied real targets at %ix',
     async (rate) => {
       const fixture = start();
@@ -495,6 +495,91 @@ describe('atomic production startup', () => {
     fixture.solar.renderer.render.mockImplementation(render);
     fixture.solar._tick();
     expect(fixture.solar.canvas.style.visibility).toBe('');
+  });
+
+  it('recovers published Earth fallback textures without republishing the first frame', async () => {
+    const fixture = start();
+    await drain();
+    const pending = [];
+    const loader = vi.fn(
+      (url, signal) => new Promise((resolve) => pending.push({ url, signal, resolve })),
+    );
+    fixture.solar.options.earthSurfaceTextureLoader = loader;
+    const earth = fixture.solar.earth;
+    const clouds = fixture.solar.earthCloudMesh;
+    const oldSurface = earth.material.map;
+    const oldClouds = clouds.material.alphaMap;
+    deadline();
+    vi.advanceTimersByTime(4000);
+    await scienceReady(fixture);
+    fixture.solar._tick();
+    await drain();
+    fixture.solar._tick();
+    await drain();
+    const initial = JSON.parse(JSON.stringify(fixture.solar._startupSnapshot()));
+    expect(initial.phase).toBe('FIRST_VISIBLE');
+    expect(earth.material.map).toBe(oldSurface);
+    expect(clouds.material.alphaMap).toBe(oldClouds);
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(pending.map(({ url }) => url).sort()).toEqual([
+      '/assets/solar/textures-v1/2k_earth_clouds.jpg',
+      '/assets/solar/textures-v1/2k_earth_daymap.jpg',
+    ]);
+    const surface = new THREE.Texture();
+    const alpha = new THREE.Texture();
+    pending.forEach(({ url, resolve }) =>
+      resolve(String(url).includes('daymap') ? surface : alpha),
+    );
+    await drain();
+    expect(earth.material.map).toBe(surface);
+    expect(clouds.material.alphaMap).toBe(alpha);
+    expect(earth.material.color.getHex()).toBe(0xffffff);
+    expect(surface.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(alpha.colorSpace).toBe(THREE.NoColorSpace);
+    fixture.solar._tick();
+    await drain();
+    expect(loader).toHaveBeenCalledTimes(2);
+    const published = fixture.solar._startupSnapshot();
+    expect(published.firstFrame).toEqual(initial.firstFrame);
+    const uuids = (snapshot) =>
+      JSON.stringify(snapshot).match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi);
+    expect(uuids(initial)).not.toBeNull();
+    expect(uuids(published)).toEqual(uuids(initial));
+    fixture.solar.destroy();
+  });
+
+  it('aborts published Earth recovery and disposes a late texture without binding or tracking it', async () => {
+    const fixture = start();
+    await drain();
+    const pending = [];
+    const loader = vi.fn(
+      (url, signal) => new Promise((resolve) => pending.push({ signal, resolve })),
+    );
+    fixture.solar.options.earthSurfaceTextureLoader = loader;
+    const earth = fixture.solar.earth;
+    const oldSurface = earth.material.map;
+    deadline();
+    vi.advanceTimersByTime(4000);
+    await scienceReady(fixture);
+    fixture.solar._tick();
+    await drain();
+    fixture.solar._tick();
+    await drain();
+    expect(fixture.solar._startupSnapshot().phase).toBe('FIRST_VISIBLE');
+    expect(earth.material.map).toBe(oldSurface);
+    expect(loader).toHaveBeenCalled();
+    const request = pending[0];
+    const track = vi.spyOn(fixture.solar, '_track');
+    fixture.solar.destroy();
+    expect(request.signal.aborted).toBe(true);
+    track.mockClear();
+    const lateTexture = new THREE.Texture();
+    const dispose = vi.spyOn(lateTexture, 'dispose');
+    request.resolve(lateTexture);
+    await drain();
+    expect(earth.material.map).not.toBe(lateTexture);
+    expect(track).not.toHaveBeenCalled();
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 
   it('retains fallback resources after publication and disposes exclusively owned late decodes', async () => {

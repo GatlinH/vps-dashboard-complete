@@ -408,6 +408,7 @@ it('runs original wrapper, topbar setters and footer after group/status/sort rep
     'renderPublicOverviewPage',
     'bindTopbarEvents',
     'setCurrency',
+    'refreshMountedReferenceRates',
     'mountMobileBottomNav',
     'isCesiumVisible',
   ];
@@ -426,6 +427,7 @@ it('runs original wrapper, topbar setters and footer after group/status/sort rep
     updateRateDisplay,
     selectedServerId: null,
     overviewMode: true,
+    publicPageActive: false,
     createMobileBottomNav,
     route: new URLSearchParams('overview=1'),
   });

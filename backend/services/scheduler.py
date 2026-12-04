@@ -73,6 +73,10 @@ def create_scheduler(app):
         from services.storage_monitor import _job_storage_monitor
         _job_storage_monitor(target_app)
 
+    def _run_frankfurter_daily_rates(_target_app):
+        from services.frankfurter_daily import refresh_daily_reference
+        refresh_daily_reference()
+
     callbacks = {
         "tcp_ping": _job_tcp_ping,
         "fetch_probes": _job_fetch_probes,
@@ -86,6 +90,7 @@ def create_scheduler(app):
         "agent_command_cleanup": _job_agent_command_cleanup,
         "probe_partition_maintain": _job_probe_partition_maintain,
         "storage_monitor": _run_storage_monitor,
+        "frankfurter_daily_rates": _run_frankfurter_daily_rates,
     }
     with app.app_context():
         register_scheduler_jobs(scheduler, app, callbacks)

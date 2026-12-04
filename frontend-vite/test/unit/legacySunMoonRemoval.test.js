@@ -133,6 +133,7 @@ function renderOverview({ files: sources }) {
       'OVERVIEW_STATUS_KEYS, OVERVIEW_SORT_KEYS, loadOverviewChoice, saveOverviewChoice, countOverviewStatuses, filterSortOverviewNodes',
     ],
     [summaryFile, 'summarizeOverview'],
+    ['src/pages/consoleOuterFrame.js', 'renderConsoleOuterFrame'],
     [templatesFile, 'renderOverviewSummary, renderOverviewControls'],
   ]) {
     const moduleSource = stripEsmEnvelope(sources.get(filename), filename);
