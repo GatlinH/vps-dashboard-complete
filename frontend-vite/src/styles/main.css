@@ -597,7 +597,7 @@
   flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
-  padding-inline-start: 21px;
+  padding-inline-start: 20.5px;
 }
 .public-overview-page .is-v2-card .public-overview-head strong {
   min-width: 0;
@@ -5841,6 +5841,8 @@ html body .display-shell main.display-main #pageRoot .detail-page-shell.starship
   box-sizing:border-box;
   border:1px solid #b58a43;
   border-radius:50%;
+  outline:1px solid #d6aa55;
+  outline-offset:2px;
   background:linear-gradient(145deg,#47371f,#211b13);
   color:#f7e3b1;
   box-shadow:none;
@@ -5848,6 +5850,7 @@ html body .display-shell main.display-main #pageRoot .detail-page-shell.starship
 }
 .public-overview-actions > .overview-calculator-coin:hover > span {
   border-color:#f9dc96;
+  outline-color:#ffe3a3;
   background:linear-gradient(145deg,#594427,#302418);
 }
 .public-overview-actions > .overview-calculator-coin:focus-visible {
