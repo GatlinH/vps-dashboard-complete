@@ -603,6 +603,32 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id] > .public-overview-head {
+  position: static;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id]::after {
+  inset: var(--inner-card-crease-inset) auto auto var(--inner-card-crease-inset);
+  transform: none;
+}
+
+#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id] .public-overview-flag {
+  position: absolute;
+  top: calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34);
+  left: calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34);
+  right: auto;
+  bottom: auto;
+  width: calc(var(--inner-card-crease-size) * .60);
+  height: calc(var(--inner-card-crease-size) * .60);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  margin: 0;
+  font-size: calc(var(--inner-card-crease-size) * .50);
+  line-height: 1;
+  z-index: 2;
+  pointer-events: none;
+}
 .public-overview-page .is-v2-card .public-overview-actions {
   flex-wrap: wrap;
   max-width: 100%;

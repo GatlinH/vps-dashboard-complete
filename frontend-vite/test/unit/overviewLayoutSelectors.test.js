@@ -170,7 +170,7 @@ it('preserves mobile summary columns, final full-width cards and single-column n
   expect(spans[0].value).toBe('span 2');
 });
 
-it('gives the owned v2 title group normal-priority logical clearance from the frame', () => {
+it('preserves the owned v2 title group normal-priority reserved title inset', () => {
   const rules = [];
   main.walkRules((rule) => {
     if (
@@ -184,6 +184,81 @@ it('gives the owned v2 title group normal-priority logical clearance from the fr
     padding.push({ value: declaration.value, important: Boolean(declaration.important) }),
   );
   expect(padding).toEqual([{ value: '20.5px', important: false }]);
+});
+
+it('makes only the scoped LCARS asset header static so the card anchors the flag', () => {
+  const selector =
+    "#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id] > .public-overview-head";
+  const rules = [];
+  main.walkRules((rule) => {
+    if (rule.selectors.includes(selector)) rules.push(rule);
+  });
+  expect(rules).toHaveLength(1);
+  expect(rules[0].selector).toBe(selector);
+  expect(rules[0].parent.type).toBe('root');
+  expect(
+    rules[0].nodes.map((declaration) => {
+      expect(declaration.type).toBe('decl');
+      expect(declaration.important).toBeFalsy();
+      return [declaration.prop, declaration.value];
+    }),
+  ).toEqual([['position', 'static']]);
+});
+
+it('embeds the LCARS asset flag inside its pinned top-left fold using inherited sizing', () => {
+  const scope =
+    "#pageRoot[data-theme-style='lcars'] .public-overview-page.overview-layout-v2 .public-overview-card.is-v2-card[data-id]";
+  const declarationsFor = (selector) => {
+    const rules = [];
+    main.walkRules((rule) => {
+      if (rule.selectors.includes(selector)) rules.push(rule);
+    });
+    expect(rules).toHaveLength(1);
+    expect(rules[0].selector).toBe(selector);
+    expect(rules[0].parent.type).toBe('root');
+    return rules[0].nodes.map((declaration) => {
+      expect(declaration.type).toBe('decl');
+      expect(declaration.important).toBeFalsy();
+      expect(declaration.prop).not.toMatch(/^--|overflow|clip/);
+      expect(declaration.value).not.toContain('clamp(');
+      return [declaration.prop, declaration.value];
+    });
+  };
+  expect(declarationsFor(`${scope}::after`)).toEqual([
+    ['inset', 'var(--inner-card-crease-inset) auto auto var(--inner-card-crease-inset)'],
+    ['transform', 'none'],
+  ]);
+  expect(declarationsFor(`${scope} .public-overview-flag`)).toEqual([
+    ['position', 'absolute'],
+    ['top', 'calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34)'],
+    ['left', 'calc(var(--inner-card-crease-inset) + var(--inner-card-crease-size) * .34)'],
+    ['right', 'auto'],
+    ['bottom', 'auto'],
+    ['width', 'calc(var(--inner-card-crease-size) * .60)'],
+    ['height', 'calc(var(--inner-card-crease-size) * .60)'],
+    ['display', 'grid'],
+    ['place-items', 'center'],
+    ['padding', '0'],
+    ['margin', '0'],
+    ['font-size', 'calc(var(--inner-card-crease-size) * .50)'],
+    ['line-height', '1'],
+    ['z-index', '2'],
+    ['pointer-events', 'none'],
+  ]);
+  const inherited = [];
+  theme.walkDecls(/^--inner-card-crease-(size|inset)$/, (declaration) => {
+    expect(declaration.important).toBeFalsy();
+    inherited.push([
+      declaration.prop,
+      declaration.value,
+      declaration.parent.parent.type === 'atrule' ? declaration.parent.parent.params : null,
+    ]);
+  });
+  expect(inherited).toEqual([
+    ['--inner-card-crease-size', '26px', null],
+    ['--inner-card-crease-inset', '10px', null],
+    ['--inner-card-crease-size', '20px', '(max-width: 640px)'],
+  ]);
 });
 
 it('restores only scoped coin face gold rims while retaining gradients and keyboard focus', () => {

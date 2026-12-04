@@ -17,3 +17,13 @@
 ### 最终补充：另加金色外圆
 
 在现有币面圆边外另加一圈独立金色圆线，不替换原有圆边，也不恢复方形外板：仅为币面 span 增加 `outline: 1px solid #d6aa55` 和 `outline-offset: 2px`，悬停仅将此外圆颜色提亮为 `#ffe3a3`。原有 `1px solid #b58a43` 圆边及其悬停色 `#f9dc96`、常态／悬停渐变、30×30px 币面保持不变；外圆直径 36px，位于 44×44px 透明圆形原生按钮点击区域内。按钮重置及仅键盘 `:focus-visible` 的 2px 焦点轮廓保持不变，不新增阴影或 `!important`。继续保留 `padding-inline-start: 20.5px` 和实测 0.5px 间距，以及上述其他范围限制。
+
+### 当前最终补充：旗帜嵌入资产卡片左上折角
+
+本条按用户明确确认及 `evidence/codex-card-design-6/final.md` 定稿，取代上述旗帜在折角右侧保持 0.5px 间距的要求：仅 LCARS v2 实际资产卡片（`.public-overview-card.is-v2-card[data-id]`）的现有旗帜 span 作为徽章嵌入左上折角内部，不再作为标题前的行内旗帜。非 LCARS 旗帜继续保持原有行内布局，不修改渲染器。
+
+完整采用 design6 的两条限定规则：资产卡片 `::after` 直接以继承的 `--inner-card-crease-inset` 固定左上角并设置 `transform: none`，以更强的限定选择器覆盖共享 nth-child 折角轮转；不修改共享变量、其他类型折角或 `::before` 内轮廓。折角仍为桌面 26px、移动端（不超过 640px）20px，内缩仍为 10px。旗帜相对现有卡片绝对定位，top／left 为内缩加折角尺寸的 34%，宽高为折角尺寸的 60%，字体为折角尺寸的 50%（桌面 13px、移动端 10px），使用 grid 居中、`line-height: 1`、`z-index: 2`、`pointer-events: none`，清零 padding／margin 并重置 right／bottom 为 auto；不使用 clamp、裁切或新增 `!important`。
+
+保留标题 `padding-inline-start: 20.5px` 作为标题预留内缩，不再解释为旗帜与折角右侧的 0.5px 几何间距。金色双圆钱币、全部币面样式、动作与键盘焦点规则保持不变；其余上述范围限制继续适用。
+
+真实包含块前提补充：原生浏览器确认 `.public-overview-head` 原有的 `position: relative` 会使旗帜以头部而非卡片定位，带来 16px 偏移；上述两条折角／旗帜规则须配合同一完整 LCARS 资产卡片作用域的 `> .public-overview-head { position: static; }`。此补充仅解除头部定位，使旗帜使用现有相对定位卡片作为包含块；不改头部 z-index 或其他声明、标题、祖先、卡片定位、内轮廓、折角／旗帜数值、钱币及非 LCARS。已核查头部后代源码，无其他绝对定位后代依赖原头部锚点；钱币所在 `.public-overview-actions` 仍保留 `position: relative`。选择器单测的 GREEN 仅验证规则，真实几何包含关系仍由父流程重跑原生浏览器确认。
