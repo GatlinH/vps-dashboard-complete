@@ -183,10 +183,10 @@ it('gives the owned v2 title group normal-priority logical clearance from the fr
   rules[0].walkDecls('padding-inline-start', (declaration) =>
     padding.push({ value: declaration.value, important: Boolean(declaration.important) }),
   );
-  expect(padding).toEqual([{ value: '24px', important: false }]);
+  expect(padding).toEqual([{ value: '21px', important: false }]);
 });
 
-it('removes only scoped coin face outlines while retaining gradients and keyboard focus', () => {
+it('restores only scoped coin face gold rims while retaining gradients and keyboard focus', () => {
   const declarationsFor = (selector) => {
     const rules = [];
     main.walkRules((rule) => {
@@ -201,7 +201,7 @@ it('removes only scoped coin face outlines while retaining gradients and keyboar
     return declarations;
   };
   const face = declarationsFor('.public-overview-actions > .overview-calculator-coin > span');
-  expect.soft(face.border).toBe('0');
+  expect.soft(face.border).toBe('1px solid #b58a43');
   expect.soft(face['box-shadow']).toBe('none');
   expect(face.background).toBe('linear-gradient(145deg,#47371f,#211b13)');
   expect(face.width).toBe('30px');
@@ -210,7 +210,10 @@ it('removes only scoped coin face outlines while retaining gradients and keyboar
   const hover = declarationsFor(
     '.public-overview-actions > .overview-calculator-coin:hover > span',
   );
-  expect.soft(Object.keys(hover).filter((property) => /^border(?:-|$)/.test(property))).toEqual([]);
+  expect
+    .soft(Object.keys(hover).filter((property) => /^border(?:-|$)/.test(property)))
+    .toEqual(['border-color']);
+  expect.soft(hover['border-color']).toBe('#f9dc96');
   expect(hover.background).toBe('linear-gradient(145deg,#594427,#302418)');
   const focus = declarationsFor(
     '.public-overview-actions > .overview-calculator-coin:focus-visible',
