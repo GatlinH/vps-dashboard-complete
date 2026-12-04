@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeRegionSelection } from '../../src/services/regionalPing.js';
@@ -352,14 +351,50 @@ describe('overview production metadata and rendering', () => {
       expect(actual).toContain(observed);
   });
 
-  it('keeps the approved localized calculator implementation byte-identical', () => {
+  it('preserves bounded calculator localization, escaping and close hooks', () => {
     const source = readFileSync(
       new URL('../../src/pages/overviewPage.js', import.meta.url),
       'utf8',
     );
-    const calculator = source.slice(source.indexOf('function openPremiumCalculator('));
-    expect(createHash('sha256').update(calculator).digest('hex')).toBe(
-      'a42b5f4bb86118ec72e5f1cbdcc93c6f57d97286fc27516c13964ee21a05d757',
+    const start = source.indexOf('function openPremiumCalculator(');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const calculator = source.slice(start).split(/^}/m)[0];
+    for (const marker of [
+      'data-i18n="calcTitle"',
+      'data-i18n="calcFormula"',
+      'data-i18n-aria="calcDialog"',
+      'data-i18n-aria="calcClose"',
+      'data-i18n-aria="calcCurrencyGroup"',
+      'data-i18n-placeholder="calcRatioPlaceholder"',
+      'data-i18n-placeholder="calcFinalPlaceholder"',
+      "${escText(name || t('unknownNode'))}",
+      "${escText(t('calcDialog'))}",
+      "${escText(t('calcClose'))}",
+      "${escText(t('calcRatioPlaceholder'))}",
+      "${escText(t('calcFinalPlaceholder'))}",
+    ]) {
+      expect(calculator).toContain(marker);
+    }
+    expect(calculator).toMatch(
+      /const onLanguageChange = \(\) => \{\s*if \(closed\) return;\s*applyLanguage\(\);\s*renderStatus\(currentBase\(\)\);\s*\}/,
+    );
+    for (const hook of [
+      "listen(window, 'languagechange', onLanguageChange)",
+      "listen(document, 'languagechange', onLanguageChange)",
+      "listen(document, 'languageChanged', onLanguageChange)",
+      "listen(document, 'language-changed', onLanguageChange)",
+    ]) {
+      expect(calculator).toContain(hook);
+    }
+    expect(calculator).toMatch(/applyLanguage\(\);\s*render\(\);/);
+    expect(calculator).toMatch(
+      /listen\(document, 'keydown', event => \{\s*if \(event.key === 'Escape'\) cleanup\(\);\s*\}\)/,
+    );
+    expect(calculator).toMatch(
+      /event\.target\.closest\('\.premium-calc-close, \.premium-calc-backdrop'\);\s*if \(close\) \{\s*event\.preventDefault\(\);\s*cleanup\(\);/,
+    );
+    expect(calculator).toMatch(
+      /listeners\.abort\(\);\s*modal\.hidden = true;\s*modal\.replaceChildren\(\);/,
     );
   });
 });

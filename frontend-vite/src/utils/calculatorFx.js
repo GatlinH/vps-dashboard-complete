@@ -1,4 +1,4 @@
-import { getBillingMonths, getSourceCurrency } from './currency.js';
+import { getBillingMonths, getSourceCurrency, validateDailyReference } from './currency.js';
 
 const CURRENCY_ALIASES = {
   CNY: 'CNY',
@@ -17,59 +17,10 @@ function normalizeCurrency(value) {
   return CURRENCY_ALIASES[value.trim().toUpperCase()] ?? null;
 }
 
-function parseUtcIso(value) {
-  if (typeof value !== 'string') return null;
-
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$/.exec(value);
-  if (!match) return null;
-
-  const [, year, month, day, hour, minute, second, fraction = ''] = match;
-  const milliseconds = Number((fraction + '000').slice(0, 3));
-  const date = new Date(0);
-  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
-  date.setUTCHours(Number(hour), Number(minute), Number(second), milliseconds);
-
-  const timestamp = date.getTime();
-  if (
-    !Number.isFinite(timestamp) ||
-    date.getUTCFullYear() !== Number(year) ||
-    date.getUTCMonth() !== Number(month) - 1 ||
-    date.getUTCDate() !== Number(day) ||
-    date.getUTCHours() !== Number(hour) ||
-    date.getUTCMinutes() !== Number(minute) ||
-    date.getUTCSeconds() !== Number(second)
-  ) {
-    return null;
-  }
-
-  return timestamp;
-}
-
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false;
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
-}
-
-function validRates(rates) {
-  return (
-    isPlainObject(rates) &&
-    rates.USD === 1 &&
-    typeof rates.CNY === 'number' &&
-    Number.isFinite(rates.CNY) &&
-    rates.CNY > 0 &&
-    typeof rates.EUR === 'number' &&
-    Number.isFinite(rates.EUR) &&
-    rates.EUR > 0
-  );
-}
-
-function quoteTimesAreFresh(quotedAt, nowMs) {
-  return (
-    Number.isFinite(quotedAt) &&
-    nowMs - quotedAt <= 120_000 &&
-    quotedAt - nowMs <= 5_000
-  );
 }
 
 function parseExpiry(value) {
@@ -115,30 +66,8 @@ export function nominalResidual(server, nowMs = Date.now()) {
   return { currency, amount: price * Math.min(remainingDays, periodDays) / periodDays };
 }
 
-export function validateLiveQuote(payload, nowMs = Date.now()) {
-  if (!isPlainObject(payload) || !Number.isFinite(nowMs)) return null;
-  if (payload.kind !== 'live' || payload.provider !== 'twelvedata' || payload.base !== 'USD') {
-    return null;
-  }
-  if (!validRates(payload.rates)) return null;
-
-  const quotedAt = parseUtcIso(payload.quoted_at);
-  const expiresAt = parseUtcIso(payload.expires_at);
-  if (
-    quotedAt === null ||
-    expiresAt === null ||
-    !quoteTimesAreFresh(quotedAt, nowMs) ||
-    expiresAt <= nowMs ||
-    expiresAt > quotedAt + 120_000
-  ) {
-    return null;
-  }
-
-  return {
-    rates: { USD: 1, CNY: payload.rates.CNY, EUR: payload.rates.EUR },
-    quotedAt: payload.quoted_at,
-    expiresAt,
-  };
+export function validateDailyQuote(payload, nowMs = Date.now()) {
+  return isPlainObject(payload) ? validateDailyReference(payload, nowMs) : null;
 }
 
 export function convertAmount(amount, from, to, quote, nowMs = Date.now()) {
@@ -150,23 +79,7 @@ export function convertAmount(amount, from, to, quote, nowMs = Date.now()) {
   if (!source || !target) return null;
   if (source === target) return amount;
 
-  if (!isPlainObject(quote) || !validRates(quote.rates)) return null;
-  if (
-    typeof quote.expiresAt !== 'number' ||
-    !Number.isFinite(quote.expiresAt) ||
-    quote.expiresAt <= nowMs
-  ) {
-    return null;
-  }
-
-  const quotedAt = parseUtcIso(quote.quotedAt);
-  if (
-    quotedAt === null ||
-    !quoteTimesAreFresh(quotedAt, nowMs) ||
-    quote.expiresAt > quotedAt + 120_000
-  ) {
-    return null;
-  }
+  if (!validateDailyQuote(quote, nowMs)) return null;
 
   const converted = (amount / quote.rates[source]) * quote.rates[target];
   return Number.isFinite(converted) ? converted : null;

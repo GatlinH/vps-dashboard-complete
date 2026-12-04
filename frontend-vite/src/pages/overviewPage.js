@@ -3,7 +3,7 @@ import { state } from '../store/state.js';
 import { LANGUAGE_PACKS, currentLanguage, t, applyLanguage } from '../core/preferences.js';
 import { toDisplay, calcResidualValue, sourceAmountToCny, getSourceCurrency, updateRateDisplay } from '../utils/currency.js';
 import { getTrafficPct } from '../utils/traffic.js';
-import { nominalResidual, validateLiveQuote, convertAmount } from '../utils/calculatorFx.js';
+import { nominalResidual, validateDailyQuote, convertAmount } from '../utils/calculatorFx.js';
 import { normalizePublicServer } from '../services/serverGroups.js';
 import { createOverviewPingController, renderOverviewPing } from '../services/overviewPing.js';
 import { summarizeOverview } from './overviewSummary.js';
@@ -477,12 +477,11 @@ function openPremiumCalculator({ id, name, base }) {
   const symbols = { CNY: '¥', USD: '$', EUR: '€' };
   const server = state.servers.find(server => String(server.id) === String(id));
   const nominal = server ? nominalResidual(server) : null;
-  let selected = currencies.includes(state.currency) ? state.currency : 'CNY';
+  let selected = 'CNY';
   let mode = 'ratio';
   let quote = null;
   let pending = null;
   let requestTimer = null;
-  let expiryTimer = null;
   let generation = 0;
   let closed = false;
   const listeners = new AbortController();
@@ -495,8 +494,8 @@ function openPremiumCalculator({ id, name, base }) {
       <div class="premium-calc-kicker" data-i18n="calcCaption">${escText(t('calcCaption'))}</div>
       <h2 data-i18n="calcTitle">${escText(t('calcTitle'))}</h2>
       <p class="premium-calc-node">${escText(name || t('unknownNode'))}</p>
-      <div class="currency-switch premium-calc-currencies" role="group" data-i18n-aria="calcCurrencyGroup" aria-label="${escText(t('calcCurrencyGroup'))}">
-        ${currencies.map(currency => `<button type="button" class="currency-btn${currency === selected ? ' active' : ''}" data-calc-currency="${currency}" aria-pressed="${currency === selected}">${currency}</button>`).join('')}
+      <div class="premium-calc-currencies" role="group" data-i18n-aria="calcCurrencyGroup" aria-label="${escText(t('calcCurrencyGroup'))}">
+        ${currencies.map(currency => `<button type="button" class="premium-calc-coin${currency === selected ? ' active' : ''}" data-calc-currency="${currency}" aria-pressed="${currency === selected}"><span class="premium-calc-coin-symbol" aria-hidden="true">${symbols[currency]}</span><span class="premium-calc-coin-code">${currency}</span></button>`).join('')}
       </div>
       <div id="premiumFxStatus" role="status" aria-live="polite" data-fx-state="local"><span data-i18n="calcFxLocal">${escText(t('calcFxLocal'))}</span> <time hidden></time></div>
       <div class="premium-calc-base"><span data-i18n="calcBase">${escText(t('calcBase'))}</span><strong id="premiumBaseText">—</strong></div>
@@ -521,7 +520,6 @@ function openPremiumCalculator({ id, name, base }) {
   const timestamp = status.querySelector('time');
   const unit = modal.querySelector('[data-calc-unit]');
   const buttons = modal.querySelectorAll('[data-calc-currency]');
-  const milliseconds = value => typeof value === 'number' ? value : Date.parse(value);
   const money = amount => `${symbols[selected]}${amount.toFixed(2)}`;
   const readNumber = input => {
     if (!input.value.trim() || input.validity.badInput) return null;
@@ -529,10 +527,8 @@ function openPremiumCalculator({ id, name, base }) {
     return Number.isFinite(value) ? value : null;
   };
   const discardExpired = () => {
-    if (quote && !(milliseconds(quote.expiresAt) > Date.now())) {
+    if (quote && !validateDailyQuote(quote)) {
       quote = null;
-      clearTimeout(expiryTimer);
-      expiryTimer = null;
     }
   };
   const currentBase = () => {
@@ -544,21 +540,21 @@ function openPremiumCalculator({ id, name, base }) {
   const renderStatus = amount => {
     const local = nominal && selected === nominal.currency;
     const fxState = !nominal ? 'unavailable' : local ? 'local' :
-      pending ? 'loading' : quote && amount !== null ? 'live' : 'unavailable';
+      pending ? 'loading' : quote && amount !== null ? (quote.stale ? 'stale' : 'reference') : 'unavailable';
     const key = !nominal ? 'calcUnpriced' : {
       local: 'calcFxLocal',
       loading: 'calcFxLoading',
-      live: 'calcFxLive',
+      reference: 'calcFxReference',
+      stale: 'calcFxStale',
       unavailable: 'calcFxUnavailable'
     }[fxState];
     status.dataset.fxState = fxState;
     statusLabel.dataset.i18n = key;
     statusLabel.textContent = t(key);
-    timestamp.hidden = fxState !== 'live';
-    if (fxState === 'live') {
-      const utc = new Date(milliseconds(quote.quotedAt)).toISOString();
-      timestamp.dateTime = utc;
-      timestamp.textContent = utc;
+    timestamp.hidden = fxState !== 'reference' && fxState !== 'stale';
+    if (!timestamp.hidden) {
+      timestamp.dateTime = quote.rate_date;
+      timestamp.textContent = quote.rate_date;
     } else {
       timestamp.removeAttribute('datetime');
       timestamp.textContent = '';
@@ -605,33 +601,29 @@ function openPremiumCalculator({ id, name, base }) {
     pending?.abort();
     pending = null;
   };
-  const armExpiry = () => {
-    clearTimeout(expiryTimer);
-    if (!quote || closed) return;
-    expiryTimer = setTimeout(() => {
-      expiryTimer = null;
-      discardExpired();
-      render();
-      if (quote) armExpiry();
-    }, Math.min(2147483647, Math.max(0, milliseconds(quote.expiresAt) - Date.now())));
-  };
   const loadQuote = async () => {
     const controller = new AbortController();
     const requestGeneration = generation;
     pending = controller;
-    requestTimer = setTimeout(() => controller.abort(), 9000);
+    requestTimer = setTimeout(() => {
+      if (closed || generation !== requestGeneration) return;
+      cancelRequest();
+      quote = null;
+      render();
+    }, 9000);
     render();
     try {
-      const response = await fetch('/api/v1/exchange/rates/live', {
+      const response = await fetch('/api/v1/exchange/rates?base=USD', {
+        method: 'GET',
         signal: controller.signal,
         credentials: 'same-origin',
         redirect: 'error',
         cache: 'no-store'
       });
-      if (!response.ok) throw new Error('Live quote unavailable');
-      const validated = validateLiveQuote(await response.json());
+      if (!response.ok) throw new Error('Daily reference unavailable');
+      const validated = validateDailyQuote(await response.json());
       if (closed || generation !== requestGeneration || controller.signal.aborted) return;
-      quote = validated && milliseconds(validated.expiresAt) > Date.now() ? validated : null;
+      quote = validated;
     } catch {
       if (closed || generation !== requestGeneration) return;
       quote = null;
@@ -640,7 +632,6 @@ function openPremiumCalculator({ id, name, base }) {
         clearTimeout(requestTimer);
         requestTimer = null;
         pending = null;
-        armExpiry();
         render();
       }
     }
@@ -657,7 +648,6 @@ function openPremiumCalculator({ id, name, base }) {
     if (closed) return;
     closed = true;
     cancelRequest();
-    clearTimeout(expiryTimer);
     listeners.abort();
     modal.hidden = true;
     modal.replaceChildren();

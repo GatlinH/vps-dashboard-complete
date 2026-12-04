@@ -60,6 +60,25 @@ afterEach(() => {
 });
 
 describe('Real currency reference transport and provenance', () => {
+  it('renders the original Frankfurter date-only without an imaginary UTC hour', async () => {
+    vi.setSystemTime(new Date('2026-12-04T12:00:00Z'));
+    fetch.mockResolvedValue(
+      response({
+        kind: 'daily_reference',
+        provider: 'frankfurter',
+        base: 'USD',
+        rates: { ...quote.rates, GBP: 0.8, JPY: 150, HKD: 7.8 },
+        rate_date: '2026-12-03',
+        stale: false,
+        from_cache: false,
+      }),
+    );
+    await importCurrency();
+    await currency.refreshExchangeRates();
+    expect(display.textContent, 'daily reference keeps its provider date').toContain('2026-12-03');
+    expect(display.textContent).toContain('Frankfurter');
+    expect(display.textContent).not.toMatch(/UTC|00:00|默认估算/);
+  });
   it('uses only the existing same-origin USD GET and retains the raw provider quote', async () => {
     await importCurrency();
     await currency.refreshExchangeRates();

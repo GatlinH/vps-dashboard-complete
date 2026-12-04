@@ -13,9 +13,36 @@ let lastValidQuoteTimestampMs = null;
 let lastRefreshAt = null;
 let requestGeneration = 0;
 let activeRequest = null;
+let lastValidDailyReference = null;
+
+export function validateDailyReference(payload, nowMs = Date.now()) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  if (payload.kind !== 'daily_reference' || payload.provider !== 'frankfurter' ||
+      payload.base !== 'USD' || payload.fallback === true ||
+      typeof payload.stale !== 'boolean' || typeof payload.from_cache !== 'boolean') return null;
+  const { rates, rate_date: rateDate } = payload;
+  if (!rates || typeof rates !== 'object' || Array.isArray(rates) || rates.USD !== 1 ||
+      !['CNY', 'EUR', 'GBP', 'JPY', 'HKD'].every(key =>
+        typeof rates[key] === 'number' && Number.isFinite(rates[key]) && rates[key] > 0)) return null;
+  if (typeof rateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)) return null;
+  const dateMs = Date.parse(`${rateDate}T00:00:00Z`);
+  const beijing = new Date(nowMs + 8 * 60 * 60 * 1000);
+  if (!Number.isFinite(nowMs) || !Number.isFinite(beijing.getTime()) ||
+      !Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== rateDate) return null;
+  const todayMs = Date.parse(`${beijing.toISOString().slice(0, 10)}T00:00:00Z`);
+  if (dateMs > todayMs || todayMs - dateMs > 7 * 86_400_000) return null;
+  return {
+    kind: 'daily_reference', provider: 'frankfurter', base: 'USD',
+    rates: Object.fromEntries(['USD', 'CNY', 'EUR', 'GBP', 'JPY', 'HKD'].map(key => [key, rates[key]])),
+    rate_date: rateDate, stale: payload.stale, from_cache: payload.from_cache,
+  };
+}
 
 function validateRatesPayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false;
+  if ('kind' in payload || 'provider' in payload || 'rate_date' in payload) {
+    return validateDailyReference(payload) !== null;
+  }
   const { rates, time_last_update: sourceTime } = payload;
   return payload.fallback !== true
     && payload.base === 'USD'
@@ -30,10 +57,11 @@ function validateRatesPayload(payload) {
 function applyReference(payload, status) {
   const { USD, CNY, EUR } = payload.rates;
   state.exchangeRates = { USD, CNY, EUR };
-  state.exchangeRatesUpdatedAt = payload.time_last_update;
+  lastValidDailyReference = payload.kind === 'daily_reference' ? validateDailyReference(payload) : null;
+  state.exchangeRatesUpdatedAt = lastValidDailyReference ? payload.rate_date : payload.time_last_update;
   state.exchangeRatesSource = referenceEndpoint;
   state.exchangeRatesStatus = status;
-  lastValidQuoteTimestampMs = Date.parse(payload.time_last_update);
+  lastValidQuoteTimestampMs = Date.parse(state.exchangeRatesUpdatedAt);
 }
 
 function retainReference() {
@@ -162,11 +190,11 @@ export function refreshExchangeRates({ force = false } = {}) {
   };
   request.promise = Promise.race([loadReference(), timeout]).then((payload) => {
     if (generation !== requestGeneration || controller.signal.aborted) return state.exchangeRates;
-    const timestamp = Date.parse(payload.time_last_update);
+    const timestamp = Date.parse(payload.kind === 'daily_reference' ? payload.rate_date : payload.time_last_update);
     if (lastValidQuoteTimestampMs !== null && timestamp < lastValidQuoteTimestampMs) {
       throw new Error('Older reference quote ignored');
     }
-    applyReference(payload, 'live_ref');
+    applyReference(payload, payload.kind === 'daily_reference' && (payload.stale || payload.from_cache) ? 'cached_ref' : 'live_ref');
     lastRefreshAt = Date.now();
     try { localStorage.setItem(referenceCacheKey, JSON.stringify(payload)); } catch (_) {}
     return state.exchangeRates;
@@ -199,6 +227,12 @@ export function updateRateDisplay() {
     EUR: `1 USD = ${eur} EUR`,
   };
   const labels = { live_ref: t('fxLive'), cached_ref: t('fxCached'), default_estimate: t('fxDefault') };
+  if (lastValidDailyReference) {
+    const old = exchangeRatesStatus === 'cached_ref' || !validateDailyReference(lastValidDailyReference);
+    const label = t(lastValidDailyReference.stale ? 'calcFxStale' : old ? 'fxDailyCached' : 'calcFxReference');
+    el.textContent = `${label} ${map[currency] || map.CNY} · ${lastValidDailyReference.rate_date}`;
+    return;
+  }
   const sourceTime = lastValidQuoteTimestampMs === null
     ? t('fxUnsynced')
     : `${t('fxQuote')} ${new Date(lastValidQuoteTimestampMs).toISOString().slice(0, 19).replace('T', ' ')} UTC`;

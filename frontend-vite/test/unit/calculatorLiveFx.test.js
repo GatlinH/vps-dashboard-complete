@@ -5,7 +5,14 @@ const overviewUrl = new URL('../../src/pages/overviewPage.js', import.meta.url);
 const calculatorFxUrl = new URL('../../src/utils/calculatorFx.js', import.meta.url);
 const nowMs = Date.parse('2026-12-03T00:00:00.000Z');
 
-describe('premium calculator live-FX regression', () => {
+describe('premium calculator daily-reference regression', () => {
+  it('opens in local CNY with private native coin controls, independent of global currency', () => {
+    const source = readFileSync(overviewUrl, 'utf8').split('function openPremiumCalculator(')[1];
+    expect(source).toContain("let selected = 'CNY'");
+    expect(source).toContain('premium-calc-coin');
+    expect(source).toContain('${symbols[currency]}');
+    expect(source).not.toContain('currency-switch premium-calc-currencies');
+  });
   it('emits currency controls and FX status without reconverting inverse input', () => {
     const source = readFileSync(overviewUrl, 'utf8');
     const functionStart = source.search(
@@ -27,7 +34,22 @@ if (existsSync(calculatorFxUrl)) {
   vi.stubGlobal('window', { localStorage: storage });
   vi.stubGlobal('localStorage', storage);
   afterAll(() => vi.unstubAllGlobals());
-  const { nominalResidual, validateLiveQuote, convertAmount } = await import(calculatorFxUrl.href);
+  const { nominalResidual, validateDailyQuote, convertAmount } = await import(calculatorFxUrl.href);
+
+  it('converts a typed Frankfurter daily reference without a fabricated timestamp', () => {
+    const daily = {
+      kind: 'daily_reference',
+      provider: 'frankfurter',
+      base: 'USD',
+      rates: { USD: 1, CNY: 7.2, EUR: 0.9, GBP: 0.8, JPY: 150, HKD: 7.8 },
+      rate_date: '2026-12-02',
+      stale: false,
+      from_cache: false,
+    };
+    const validated = validateDailyQuote(daily, nowMs);
+    expect(validated, 'canonical daily reference must be accepted').not.toBeNull();
+    expect(convertAmount(72, 'CNY', 'EUR', validated, nowMs)).toBeCloseTo(9, 12);
+  });
 
   function server(overrides = {}) {
     return {
@@ -39,24 +61,16 @@ if (existsSync(calculatorFxUrl)) {
     };
   }
 
-  function livePayload(overrides = {}) {
-    const {
-      quotedAt = '2026-12-02T23:59:30.000Z',
-      expiresAt = nowMs + 60_000,
-      ...remainingOverrides
-    } = overrides;
-
+  function dailyPayload(overrides = {}) {
     return {
-      kind: 'live',
-      provider: 'twelvedata',
+      kind: 'daily_reference',
+      provider: 'frankfurter',
       base: 'USD',
-      rates: { USD: 1, CNY: 7.2, EUR: 0.9 },
-      quoted_at: quotedAt,
-      expires_at:
-        typeof expiresAt === 'number' && Number.isFinite(expiresAt)
-          ? new Date(expiresAt).toISOString()
-          : expiresAt,
-      ...remainingOverrides,
+      rates: { USD: 1, CNY: 7.2, EUR: 0.9, GBP: 0.8, JPY: 150, HKD: 7.8 },
+      rate_date: '2026-12-02',
+      stale: false,
+      from_cache: false,
+      ...overrides,
     };
   }
 
@@ -186,81 +200,77 @@ if (existsSync(calculatorFxUrl)) {
     });
   });
 
-  describe('validateLiveQuote', () => {
-    it('returns validated rates and preserves the source timestamp', () => {
-      const payload = livePayload();
-
-      expect(validateLiveQuote(payload, nowMs)).toEqual({
-        rates: { USD: 1, CNY: 7.2, EUR: 0.9 },
-        quotedAt: payload.quoted_at,
-        expiresAt: Date.parse(payload.expires_at),
-      });
-    });
+  describe('validateDailyQuote', () => {
+    it.each([false, true])(
+      'preserves the exact canonical date and rates with stale=%s',
+      (stale) => {
+        const payload = dailyPayload({ stale });
+        expect(validateDailyQuote(payload, nowMs)).toEqual(payload);
+        expect(validateDailyQuote(payload, nowMs)).not.toHaveProperty('quotedAt');
+        expect(validateDailyQuote(payload, nowMs)).not.toHaveProperty('expiresAt');
+      },
+    );
 
     it.each([
       null,
       {},
+      [],
       { status: 503, error: 'Provider unavailable' },
-      { status: 503, data: livePayload() },
-      livePayload({ kind: 'daily' }),
-      livePayload({ provider: 'other' }),
-      livePayload({ base: 'EUR' }),
-      livePayload({ rates: { USD: 2, CNY: 7.2, EUR: 0.9 } }),
-      livePayload({ rates: { USD: 1, CNY: 7.2 } }),
-      livePayload({ rates: { USD: 1, CNY: 0, EUR: 0.9 } }),
-      livePayload({ rates: { USD: 1, CNY: 7.2, EUR: -0.9 } }),
-      livePayload({ rates: { USD: 1, CNY: Infinity, EUR: 0.9 } }),
-      livePayload({ rates: { USD: 1, CNY: 7.2, EUR: NaN } }),
-      livePayload({ quotedAt: 'not a date' }),
-      livePayload({ expiresAt: NaN }),
-      livePayload({ expiresAt: nowMs }),
-      livePayload({ expiresAt: nowMs - 1 }),
-    ])('rejects unavailable, non-live, or invalid payloads: %j', (payload) => {
-      expect(validateLiveQuote(payload, nowMs)).toBeNull();
+      { status: 503, data: dailyPayload() },
+      dailyPayload({ kind: 'live', provider: 'twelvedata' }),
+      dailyPayload({ kind: undefined }),
+      dailyPayload({ provider: undefined }),
+      dailyPayload({ provider: 'other' }),
+      dailyPayload({ base: 'EUR' }),
+      dailyPayload({ fallback: true }),
+      dailyPayload({ stale: undefined }),
+      dailyPayload({ stale: 'false' }),
+      dailyPayload({ from_cache: undefined }),
+      dailyPayload({ from_cache: 1 }),
+      dailyPayload({ rates: { USD: 1, CNY: 7.2, EUR: 0.9 } }),
+      ...['USD', 'CNY', 'EUR', 'GBP', 'JPY', 'HKD'].flatMap((currency) =>
+        [undefined, '1', 0, -1, Infinity, NaN].map((value) =>
+          dailyPayload({ rates: { ...dailyPayload().rates, [currency]: value } }),
+        ),
+      ),
+      dailyPayload({ rates: { ...dailyPayload().rates, USD: 2 } }),
+      ...[
+        undefined,
+        12345,
+        '',
+        '2026-12-02T00:00:00Z',
+        '2026-2-03',
+        '2026-02-30',
+        '2026-11-31',
+        '2026-12-04',
+        '2026-11-25',
+        '2020-01-01',
+      ].map((rate_date) => dailyPayload({ rate_date })),
+    ])('rejects unavailable, legacy, missing-provenance or malformed references: %j', (payload) => {
+      expect(validateDailyQuote(payload, nowMs)).toBeNull();
     });
 
-    it('rejects a source older than 120 seconds despite a future expiry', () => {
+    it('uses the Beijing calendar for future dates and the inclusive seven-day validity', () => {
+      const beijingMidnight = Date.parse('2026-12-03T16:00:00Z');
       expect(
-        validateLiveQuote(
-          livePayload({
-            quotedAt: new Date(nowMs - 120_001).toISOString(),
-            expiresAt: nowMs + 1_000,
-          }),
-          nowMs,
-        ),
+        validateDailyQuote(dailyPayload({ rate_date: '2026-12-04' }), beijingMidnight - 1),
       ).toBeNull();
-    });
-
-    it('accepts five seconds of future source clock skew, but no more', () => {
       expect(
-        validateLiveQuote(
-          livePayload({
-            quotedAt: new Date(nowMs + 5_000).toISOString(),
-          }),
-          nowMs,
-        ),
+        validateDailyQuote(dailyPayload({ rate_date: '2026-12-04' }), beijingMidnight),
       ).not.toBeNull();
-
-      expect(
-        validateLiveQuote(
-          livePayload({
-            quotedAt: new Date(nowMs + 5_001).toISOString(),
-          }),
-          nowMs,
-        ),
-      ).toBeNull();
+      const oldest = dailyPayload({ rate_date: '2026-11-26', stale: true });
+      expect(validateDailyQuote(oldest, beijingMidnight - 1)).not.toBeNull();
+      expect(validateDailyQuote(oldest, beijingMidnight)).toBeNull();
     });
 
-    it('does not allow expiry to extend the source freshness window', () => {
-      const quotedAt = new Date(nowMs - 30_000).toISOString();
-
+    it('validates real leap dates and rejects non-finite clocks', () => {
+      const leapNow = Date.parse('2024-03-01T00:00:00Z');
+      expect(validateDailyQuote(dailyPayload({ rate_date: '2024-02-29' }), leapNow)).not.toBeNull();
       expect(
-        validateLiveQuote(livePayload({ quotedAt, expiresAt: nowMs + 90_000 }), nowMs),
-      ).not.toBeNull();
-
-      expect(
-        validateLiveQuote(livePayload({ quotedAt, expiresAt: nowMs + 90_001 }), nowMs),
+        validateDailyQuote(dailyPayload({ rate_date: '2026-02-29' }), Date.parse('2026-03-01')),
       ).toBeNull();
+      for (const clock of [NaN, Infinity, -Infinity])
+        expect(validateDailyQuote(dailyPayload(), clock)).toBeNull();
     });
   });
 
@@ -274,14 +284,14 @@ if (existsSync(calculatorFxUrl)) {
     );
 
     it('keeps same-unit input independent of an expired quote', () => {
-      const quote = validateLiveQuote(livePayload(), nowMs);
+      const quote = validateDailyQuote(dailyPayload(), nowMs);
 
       expect(quote).not.toBeNull();
-      expect(convertAmount(5, 'USD', 'USD', quote, quote.expiresAt)).toBe(5);
+      expect(convertAmount(5, 'USD', 'USD', quote, nowMs + 10 * 86_400_000)).toBe(5);
     });
 
     it('converts both cross directions using non-unit USD-based rates', () => {
-      const quote = validateLiveQuote(livePayload(), nowMs);
+      const quote = validateDailyQuote(dailyPayload(), nowMs);
 
       expect(quote).not.toBeNull();
       expect(convertAmount(72, 'CNY', 'EUR', quote, nowMs)).toBeCloseTo(9, 12);
@@ -291,7 +301,7 @@ if (existsSync(calculatorFxUrl)) {
     });
 
     it('preserves genuine zero when cross-currency conversion is available', () => {
-      const quote = validateLiveQuote(livePayload(), nowMs);
+      const quote = validateDailyQuote(dailyPayload(), nowMs);
 
       expect(quote).not.toBeNull();
       expect(convertAmount(0, 'USD', 'EUR', quote, nowMs)).toBe(0);
@@ -302,19 +312,32 @@ if (existsSync(calculatorFxUrl)) {
       expect(convertAmount(0, 'USD', 'CNY', null, nowMs)).toBeNull();
     });
 
-    it('rechecks expiry on every use of an already validated quote', () => {
-      const quote = validateLiveQuote(livePayload(), nowMs);
+    it('rechecks calendar validity on every use without a 120-second expiry', () => {
+      const quote = validateDailyQuote(dailyPayload(), nowMs);
+      const expiry = Date.parse('2026-12-09T16:00:00Z');
+      expect(convertAmount(5, 'USD', 'CNY', quote, nowMs + 120_001)).toBeCloseTo(36, 12);
+      expect(convertAmount(5, 'USD', 'CNY', quote, expiry - 1)).toBeCloseTo(36, 12);
+      expect(convertAmount(5, 'USD', 'CNY', quote, expiry)).toBeNull();
+    });
 
-      expect(quote).not.toBeNull();
-      expect(convertAmount(5, 'USD', 'CNY', quote, quote.expiresAt - 1)).toBeCloseTo(36, 12);
-      expect(convertAmount(5, 'USD', 'CNY', quote, quote.expiresAt)).toBeNull();
-      expect(convertAmount(5, 'USD', 'CNY', quote, quote.expiresAt + 1)).toBeNull();
+    it('keeps cross-inverse precision and rejects overflow rather than displaying false amounts', () => {
+      const quote = validateDailyQuote(
+        dailyPayload({ rates: { ...dailyPayload().rates, CNY: 6.674984, EUR: 0.921906 } }),
+        nowMs,
+      );
+      const nominal = (19 * 14) / 30;
+      const euros = convertAmount(nominal, 'USD', 'EUR', quote, nowMs);
+      expect(convertAmount(euros, 'EUR', 'USD', quote, nowMs)).toBeCloseTo(nominal, 14);
+      expect(euros).toBe(nominal * quote.rates.EUR);
+      expect(convertAmount(Number.MAX_VALUE, 'EUR', 'CNY', quote, nowMs)).toBeNull();
+      expect(convertAmount(-1, 'USD', 'USD', null, nowMs)).toBeNull();
+      expect(convertAmount(5, 'USD', 'CNY', dailyPayload({ kind: 'live' }), nowMs)).toBeNull();
     });
 
     it.each([NaN, Infinity, -Infinity])(
       'rejects non-finite amounts, including same-unit input: %s',
       (amount) => {
-        const quote = validateLiveQuote(livePayload(), nowMs);
+        const quote = validateDailyQuote(dailyPayload(), nowMs);
 
         expect(convertAmount(amount, 'USD', 'CNY', quote, nowMs)).toBeNull();
         expect(convertAmount(amount, 'USD', 'USD', null, nowMs)).toBeNull();
@@ -322,7 +345,7 @@ if (existsSync(calculatorFxUrl)) {
     );
 
     it('rejects unknown currencies even for same-unit input', () => {
-      const quote = validateLiveQuote(livePayload(), nowMs);
+      const quote = validateDailyQuote(dailyPayload(), nowMs);
 
       expect(convertAmount(5, 'GBP', 'USD', quote, nowMs)).toBeNull();
       expect(convertAmount(5, 'USD', 'GBP', quote, nowMs)).toBeNull();
